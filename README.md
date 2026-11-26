@@ -316,7 +316,7 @@ AdGuard Home, the DNS server and filter of the devices of the LAN, runs on the K
 - **Files.** The `adguard` share of `nfs101` holds `conf` (the configuration, with the filters, the rules and the account of the interface) and `work` (the query log of 90 days, the statistics and the downloaded filters). One replica, replaced as a whole on an update, so an update cuts the DNS for a few seconds and the loss of a node for a minute or two.
 - **Interface.** Behind Traefik at `adguard.lecrivaindaniel.fr`, like every application.
 - **Copies.** `nfs101` packs `conf` every night into a dated archive kept 14 days (`config_archives`), and copies the archives to the cloud storage (`Backups/AdGuard`). The query log is not copied.
-- **Monitoring.** The probe `dns_lan` of blackbox-exporter asks `192.168.1.114` for the address of `lecrivaindaniel.fr` every minute, and `EndpointDown` mails after five minutes without an answer.
+- **Monitoring.** The probe `dns_lan` of blackbox-exporter asks `192.168.1.114` for the address of `lecrivaindaniel.fr` every minute, and `EndpointDown` mails after five minutes without an answer. The cache of AdGuard (optimistic, up to 12 hours) can still answer that probe while its upstreams fail, so the same job also asks the two upstream resolvers on their own (`cloudflare-dns`, `google-dns`): one that stops answering is mailed before the other one has to carry the whole LAN.
 
 ### Semaphore of the cluster
 

@@ -102,7 +102,10 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
-  # The DNS of the LAN: the address that the DHCP of the Freebox gives to the devices.
+  # The DNS of the LAN: the address that the DHCP of the Freebox gives to the devices. Below it, the two resolvers that AdGuard
+  # asks (upstream_dns in its configuration, see the README): the cache of AdGuard keeps answering the probe above for hours
+  # after its upstreams fail, and one resolver that refuses the address of the lab leaves AdGuard on the other without anyone
+  # noticing, so each is watched on its own.
   - job_name: blackbox_dns
     metrics_path: /probe
     scrape_interval: 60s
@@ -112,6 +115,12 @@ scrape_configs:
       - targets: ["192.168.1.114:53"]
         labels:
           service: adguard-dns
+      - targets: ["1.1.1.1:53"]
+        labels:
+          service: cloudflare-dns
+      - targets: ["8.8.8.8:53"]
+        labels:
+          service: google-dns
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
