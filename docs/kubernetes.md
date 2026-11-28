@@ -156,7 +156,8 @@ talosctl get members                           # the nodes of the cluster
   configuration with `talosctl machineconfig patch` from `controlplane.yaml` or `worker.yaml` and a patch with its
   hostname and its reserved address (`LinkConfig` named `ens18`), send it with
   `talosctl apply-config --insecure -n <dhcp address> -f <file>`, wait until it has installed itself, then run "Talos -
-  Place VM" (48). The reserved address is reused when a node is rebuilt. If Kubernetes was updated since the configuration
+  Place VM" (48). A worker also takes `patch-worker.yaml`, with which its kubelet removes the unused images from 70 % of
+  the disk down to 55 %, well before it evicts pods at 85 %. The reserved address is reused when a node is rebuilt. If Kubernetes was updated since the configuration
   files were made, generate them again first (section 7).
 - **Change a version or a setting**: edit the Application in `k8s/apps/` or its file in `k8s/values/`, commit, push. Renovate
   does it for the versions (section 7).
@@ -243,8 +244,8 @@ talosctl --nodes <a control plane> upgrade-k8s --to <version>
   (`controlplane.yaml`, `worker.yaml`, `node-*.yaml`) still name the old versions after that: do not apply them again to a
   running node, and generate them again (`talosctl gen config ... --kubernetes-version <version>`, with the same
   `secrets.yaml` and patches) before adding or rebuilding a node.
-- This cluster runs no kube-proxy, since Cilium replaces it, while the command has a step for it. What that step does here
-  is to be seen on the first real run.
+- This cluster runs no kube-proxy, since Cilium replaces it. The command has a step for it, which leaves the cluster
+  without one.
 
 **Adding something to the system.**
 
