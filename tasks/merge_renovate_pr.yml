@@ -2,22 +2,21 @@
 # One pull request of Renovate, in renovate_merge_pr (see merge-renovate-prs.yml): merged when its checks succeeded and GitHub can
 # merge it, otherwise kept in renovate_merge_waiting with the reason.
 
-# GitHub works out whether it can merge only when asked, and answers null until it has.
+# GitHub works out whether it can merge only when asked, and answers null or "unknown" until it has, longer after another merge.
 - name: "Read pull request #{{ renovate_merge_pr.number }}"
   ansible.builtin.uri:
     url: "{{ renovate_merge_api }}/pulls/{{ renovate_merge_pr.number }}"
-    return_content: true
   register: renovate_merge_detail
-  retries: 6
+  retries: 18
   delay: 10
   until: >-
     renovate_merge_detail.status | default(0) == 200
-    and (renovate_merge_detail.json.mergeable is not none or renovate_merge_detail.attempts | default(1) >= 6)
+    and ((renovate_merge_detail.json.mergeable is not none and renovate_merge_detail.json.mergeable_state != 'unknown')
+         or renovate_merge_detail.attempts | default(1) >= 18)
 
 - name: "Read the checks of #{{ renovate_merge_pr.number }}"
   ansible.builtin.uri:
     url: "{{ renovate_merge_api }}/commits/{{ renovate_merge_detail.json.head.sha }}/status"
-    return_content: true
   register: renovate_merge_checks
   retries: 3
   delay: 10
@@ -46,23 +45,19 @@
       }}
   when: renovate_merge_reason != 'ready'
 
-# The head that was checked is named, so that nothing pushed in between is merged. The answer is read below, since the task hides
-# its output: the request carries the token.
+# The head that was checked is named, so that nothing pushed in between is merged. A refusal is read below.
 - name: "Merge pull request #{{ renovate_merge_pr.number }}"
   ansible.builtin.uri:
     url: "{{ renovate_merge_api }}/pulls/{{ renovate_merge_pr.number }}/merge"
     method: PUT
     headers:
-      Authorization: "Bearer {{ github_push_token }}"
       Accept: application/vnd.github+json
     body_format: json
     body:
       merge_method: merge
       sha: "{{ renovate_merge_detail.json.head.sha }}"
-    return_content: true
     status_code: [200, 401, 403, 404, 405, 409, 422]
   register: renovate_merge_put
-  no_log: true
   when:
     - renovate_merge_reason == 'ready'
     - not renovate_merge_dry_run | bool

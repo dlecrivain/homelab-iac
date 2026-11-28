@@ -14,6 +14,14 @@
 - name: Merge the pull requests of Renovate that are ready
   hosts: localhost
   gather_facts: false
+  # Every call is authenticated with the token that also merges: without it GitHub allows 60 calls an hour to the whole address of
+  # the house, which one night with several pull requests can pass. url_password is hidden by the module in every output.
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: x-access-token
+      url_password: "{{ github_push_token }}"
+      force_basic_auth: "{{ github_push_token | length > 0 }}"
+      return_content: true
   vars:
     renovate_merge_dry_run: false
     renovate_merge_stuck_days: 7
@@ -23,7 +31,6 @@
     - name: List the open pull requests
       ansible.builtin.uri:
         url: "{{ renovate_merge_api }}/pulls?state=open&per_page=100"
-        return_content: true
       register: renovate_merge_list
       retries: 3
       delay: 10
