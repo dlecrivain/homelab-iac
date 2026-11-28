@@ -195,32 +195,35 @@ talosctl upgrade -n <node> --image factory.talos.dev/metal-installer/<schematic 
 - `talos-updates.yml` does this for all the nodes, see **Updates from Semaphore** below. `talos_version` and the schematic are in
   `group_vars/all.yml`.
 
-**Updating what runs on the cluster.** Renovate reads `renovate.json` and bumps the versions of the images in `k8s/` and of the
-charts and tags of the Applications, between 03:00 and 04:00, three days after a release, and merges them by itself, major
-versions included. Argo CD, which polls git, deploys the merge: nobody clicks anything, and the mails below say what changed.
-Three things stay out. Cilium (synchronised by hand after its difference has been read), Kubernetes and the minor and major versions of Talos
-(applied to the nodes by `full-updates.yml`) stay pull requests that are merged by hand. A patch version of Talos is merged by
-itself and the next run of `full-updates.yml` applies it, one node at a time. The
-Semaphore of the cluster is bumped by `update-semaphore-bck.yml`. A new major version of Postgres is not proposed, since it is a dump
-and a restore. Before Paperless or Immich is replaced, a hook of Argo CD dumps its database
-(`k8s/paperless/presync-dump.yaml`, `k8s/immich/presync-dump.yaml`), and a failed dump stops the deployment; the other databases
-are dumped every night on `nfs101`, at 03:30 (phpIPAM at 03:40). To go back, revert the merge in git; if the new version migrated
-the database, restore the dump taken before it (`pg_restore` into the Postgres of `nfs101`). The Podman services keep
-`check-image-updates.yml`.
+**Updating what runs on the cluster.** Renovate reads `renovate.json` and opens a pull request for each new version of the
+images in `k8s/` and of the charts and tags of the Applications. A pull request is ready three days after the release, or
+at once when the registry gives no date for it (`ghcr.io`, a rebuilt tag). Every night at 03:30 `merge-renovate-prs.yml`,
+on `semaphore103`, merges the ready ones, major versions included, and Argo CD, which polls git, deploys the merge: nobody
+clicks anything, and the mails below say what changed. `semaphore-ctl run <template> --var renovate_merge_dry_run=true`
+says what it would merge. Three things stay out. Cilium (synchronised by hand after its difference has been read),
+Kubernetes and the minor and major versions of Talos (applied to the nodes by `full-updates.yml`) stay pull requests that
+are merged by hand. A patch version of Talos is merged by itself and the next run of `full-updates.yml` applies it, one
+node at a time. The Semaphore of the cluster is bumped by `update-semaphore-bck.yml`. A new major version of Postgres is
+not proposed, since it is a dump and a restore. Before Paperless or Immich is replaced, a hook of Argo CD dumps its
+database (`k8s/paperless/presync-dump.yaml`, `k8s/immich/presync-dump.yaml`), and a failed dump stops the deployment; the
+other databases are dumped every night on `nfs101`, at 03:30 (phpIPAM at 03:40). To go back, revert the merge in git; if
+the new version migrated the database, restore the dump taken before it (`pg_restore` into the Postgres of `nfs101`). The
+Podman services keep `check-image-updates.yml`.
 
-**Mail about updates.** Two mails come for a version that is merged by itself. GitHub sends the first when Renovate opens the
-pull request, which is the moment the new version is known (the repository has to be watched for pull requests in the
-notification settings of GitHub). Argo CD sends the second, from the same mailbox as the alerts, once it has synchronised the
-application and the application is healthy: it says which version replaces which (the title of the Renovate commit for an image,
-the chart versions for a chart). It also mails when a
-synchronisation fails and when an application is degraded. The `root` application, which only lists the others, sends no
-mail for an update, since each of them sends its own. Changing the condition of a trigger (`when` or `oncePer`) makes every
-application send its mail once more, since Argo CD records what it has sent under a hash of that condition; changing the text
-of a template does not. The settings are in `k8s/bootstrap/argocd-values.yaml` and are
+**Mail about updates.** Three mails come for a version that is merged by itself. GitHub sends the first when Renovate
+opens the pull request, which is the moment the new version is known (the repository has to be watched for pull requests
+in the notification settings of GitHub). `merge-renovate-prs.yml` sends the second, which lists what it merged that night
+and what it could not merge, and on Mondays the pull requests that have been open for a week or more. Argo CD sends the
+third, from the same mailbox as the alerts, once it has synchronised the application and the application is healthy: it
+says which version replaces which (the title of the Renovate commit for an image, the chart versions for a chart). It also
+mails when a synchronisation fails and when an application is degraded. The `root` application, which only lists the
+others, sends no mail for an update, since each of them sends its own. Changing the condition of a trigger (`when` or
+`oncePer`) makes every application send its mail once more, since Argo CD records what it has sent under a hash of that
+condition; changing the text of a template does not. The settings are in `k8s/bootstrap/argocd-values.yaml` and are
 applied with `helm upgrade`. The login of the mailbox is the Secret `argocd-notifications-secret` (`email-username`,
 `email-password`) and the recipient is the annotations `notifications.argoproj.io/subscribe.on-deployed.email`,
-`...on-sync-failed.email` and `...on-health-degraded.email` of the `default` AppProject, which every application belongs to.
-Both are made by hand because the repository is public.
+`...on-sync-failed.email` and `...on-health-degraded.email` of the `default` AppProject, which every application belongs
+to. Both are made by hand because the repository is public.
 
 **Updating Kubernetes.** The Kubernetes version is separate from the one of Talos, which an update of Talos does not
 change. The versions a Talos release supports are in its support matrix. One command updates the whole cluster:
