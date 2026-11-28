@@ -37,6 +37,16 @@ groups:
           summary: "{{ $labels.name }} failed on {{ $labels.instance }}"
           description: "Tracked systemd unit {{ $labels.name }} on {{ $labels.instance }} has been in a failed state for 2 minutes."
 
+      # A service that systemd restarts after each exit is never "failed" for long: what shows it is the time it is active.
+      - alert: TrackedServiceNotRunning
+        expr: avg_over_time(node_systemd_unit_state{state="active"}[15m]) < 0.5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.name }} is not running on {{ $labels.instance }}"
+          description: "Tracked systemd unit {{ $labels.name }} on {{ $labels.instance }} has been active less than half of the last 15 minutes: it is stopped, or systemd restarts it again and again. Its journal says why."
+
       - alert: SmartctlDeviceFailing
         expr: smartctl_device_smart_status == 0
         for: 5m
