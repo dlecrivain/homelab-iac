@@ -1,0 +1,110 @@
+---
+# Merges at night the pull requests of Renovate that are ready, and Argo CD deploys each merge. Renovate opens them, says in each
+# one whether it may be merged without a person (renovate.json: everything but Cilium, Kubernetes and the minor and major versions
+# of Talos) and marks it ready once the release is old enough. When its hosted service would merge is not predictable, so this
+# playbook does it at a fixed time.
+#
+# A pull request is merged when all of this holds: Renovate opened it from a branch of this repository towards the branch that
+# is deployed, its description says "Automerge: Enabled", its checks succeeded and GitHub can merge it. A mail lists what was
+# merged and what could not be. On Mondays it also lists those that have been open for renovate_merge_stuck_days days or more,
+# which is how a pull request that never becomes ready is noticed.
+#
+#   renovate_merge_dry_run   true: say what would be merged and change nothing (default false)
+#   renovate_merge_only      numbers of pull requests, separated by commas: look at these alone (default: all of them)
+- name: Merge the pull requests of Renovate that are ready
+  hosts: localhost
+  gather_facts: false
+  vars:
+    renovate_merge_dry_run: false
+    renovate_merge_stuck_days: 7
+    renovate_merge_api: "https://api.github.com/repos/{{ git_repository }}"
+    renovate_merge_monday: "{{ now(fmt='%u') == '1' }}"
+  tasks:
+    - name: List the open pull requests
+      ansible.builtin.uri:
+        url: "{{ renovate_merge_api }}/pulls?state=open&per_page=100"
+        return_content: true
+      register: renovate_merge_list
+      retries: 3
+      delay: 10
+      until: renovate_merge_list.status | default(0) == 200
+
+    - name: Keep those that Renovate may merge without a person
+      ansible.builtin.set_fact:
+        renovate_merge_candidates: >-
+          {{
+            renovate_merge_list.json
+            | selectattr('user.login', 'equalto', 'renovate[bot]')
+            | selectattr('base.ref', 'equalto', git_push_branch)
+            | selectattr('head.repo.full_name', 'equalto', git_repository)
+            | selectattr('body', 'string')
+            | selectattr('body', 'search', '[*][*]Automerge[*][*]: Enabled')
+            | sort(attribute='number') | list
+          }}
+        renovate_merge_done: []
+        renovate_merge_failed: []
+        renovate_merge_waiting: []
+
+    - name: Keep only the pull requests that were asked for
+      ansible.builtin.set_fact:
+        renovate_merge_candidates: >-
+          {{ renovate_merge_candidates
+             | selectattr('number', 'in', renovate_merge_only | string | split(',') | map('int') | list) | list }}
+      when: renovate_merge_only | default('') | string | length > 0
+
+    # One at a time, each read again: a merge changes what GitHub says about the next one.
+    - name: Merge each one that is ready
+      ansible.builtin.include_tasks: tasks/merge_renovate_pr.yml
+      loop: "{{ renovate_merge_candidates }}"
+      loop_control:
+        loop_var: renovate_merge_pr
+        label: "#{{ renovate_merge_pr.number }}"
+
+    - name: Keep those that have been waiting for long
+      ansible.builtin.set_fact:
+        renovate_merge_stuck: "{{ renovate_merge_waiting | selectattr('age_days', 'ge', renovate_merge_stuck_days | int) | list }}"
+
+    - name: Show what was done
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            ((renovate_merge_done | map(attribute='line') | map('regex_replace', '^', (renovate_merge_dry_run | bool)
+              | ternary('would merge ', 'merged ')) | list)
+            + (renovate_merge_failed | map(attribute='line') | map('regex_replace', '^', 'FAILED ') | list)
+            + (renovate_merge_waiting | map(attribute='line') | map('regex_replace', '^', 'waiting ') | list))
+            or ['no pull request of Renovate to merge']
+          }}
+
+    - name: Mail what was merged, what failed and, on Mondays, what is stuck
+      ansible.builtin.include_role:
+        name: send_report
+      vars:
+        report_subject: >-
+          [renovate] {{ renovate_merge_done | length }} merged, {{ renovate_merge_failed | length }} failed{{
+          (renovate_merge_stuck | length > 0 and renovate_merge_monday | bool)
+          | ternary(', ' ~ (renovate_merge_stuck | length) ~ ' stuck', '') }}
+        report_body: |
+          <h2>Pull requests of Renovate</h2>
+          <table>
+            <tr><th>Pull request</th><th>Result</th></tr>
+            {% for r in renovate_merge_done %}
+            <tr class="status-ok"><td>{{ r.line }}</td><td>merged, Argo CD deploys it and mails when it is in place</td></tr>
+            {% endfor %}
+            {% for r in renovate_merge_failed %}
+            <tr class="status-problem"><td>{{ r.line }}</td><td>not merged</td></tr>
+            {% endfor %}
+            {% if renovate_merge_monday | bool %}
+            {% for r in renovate_merge_stuck %}
+            <tr class="status-warning"><td>{{ r.line }}</td><td>open for {{ r.age_days }} days</td></tr>
+            {% endfor %}
+            {% endif %}
+          </table>
+          <p>To go back on a version, revert its merge commit in the repository.</p>
+      when:
+        - not renovate_merge_dry_run | bool
+        - (renovate_merge_done + renovate_merge_failed) | length > 0 or (renovate_merge_stuck | length > 0 and renovate_merge_monday | bool)
+
+    - name: Fail the run when a pull request that was ready could not be merged
+      ansible.builtin.fail:
+        msg: "{{ renovate_merge_failed | map(attribute='line') | join(' | ') }}"
+      when: renovate_merge_failed | length > 0

@@ -1,0 +1,89 @@
+---
+# One pull request of Renovate, in renovate_merge_pr (see merge-renovate-prs.yml): merged when its checks succeeded and GitHub can
+# merge it, otherwise kept in renovate_merge_waiting with the reason.
+
+# GitHub works out whether it can merge only when asked, and answers null until it has.
+- name: "Read pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.uri:
+    url: "{{ renovate_merge_api }}/pulls/{{ renovate_merge_pr.number }}"
+    return_content: true
+  register: renovate_merge_detail
+  retries: 6
+  delay: 10
+  until: >-
+    renovate_merge_detail.status | default(0) == 200
+    and (renovate_merge_detail.json.mergeable is not none or renovate_merge_detail.attempts | default(1) >= 6)
+
+- name: "Read the checks of #{{ renovate_merge_pr.number }}"
+  ansible.builtin.uri:
+    url: "{{ renovate_merge_api }}/commits/{{ renovate_merge_detail.json.head.sha }}/status"
+    return_content: true
+  register: renovate_merge_checks
+  retries: 3
+  delay: 10
+  until: renovate_merge_checks.status | default(0) == 200
+
+# "ready", or the reason why it is not merged yet.
+- name: "Judge pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.set_fact:
+    renovate_merge_line: "#{{ renovate_merge_pr.number }} {{ renovate_merge_detail.json.title }}"
+    renovate_merge_reason: >-
+      {%- if renovate_merge_checks.json.state != 'success' -%}
+      its checks are {{ renovate_merge_checks.json.state }}{%- elif renovate_merge_detail.json.mergeable is not true
+      or renovate_merge_detail.json.mergeable_state != 'clean' -%}
+      GitHub says {{ renovate_merge_detail.json.mergeable_state }}{%- else -%}
+      ready{%- endif -%}
+
+- name: "Keep as waiting pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.set_fact:
+    renovate_merge_waiting: >-
+      {{
+        renovate_merge_waiting + [{
+          'line': renovate_merge_line ~ ': ' ~ renovate_merge_reason,
+          'age_days': (((now(fmt='%s') | int)
+                        - ((renovate_merge_pr.created_at | to_datetime('%Y-%m-%dT%H:%M:%SZ')).strftime('%s') | int)) // 86400)
+        }]
+      }}
+  when: renovate_merge_reason != 'ready'
+
+# The head that was checked is named, so that nothing pushed in between is merged. The answer is read below, since the task hides
+# its output: the request carries the token.
+- name: "Merge pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.uri:
+    url: "{{ renovate_merge_api }}/pulls/{{ renovate_merge_pr.number }}/merge"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ github_push_token }}"
+      Accept: application/vnd.github+json
+    body_format: json
+    body:
+      merge_method: merge
+      sha: "{{ renovate_merge_detail.json.head.sha }}"
+    return_content: true
+    status_code: [200, 401, 403, 404, 405, 409, 422]
+  register: renovate_merge_put
+  no_log: true
+  when:
+    - renovate_merge_reason == 'ready'
+    - not renovate_merge_dry_run | bool
+
+- name: "Record as merged pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.set_fact:
+    renovate_merge_done: "{{ renovate_merge_done + [{'line': renovate_merge_line}] }}"
+  when:
+    - renovate_merge_reason == 'ready'
+    - renovate_merge_dry_run | bool or renovate_merge_put.status == 200
+
+- name: "Record as failed pull request #{{ renovate_merge_pr.number }}"
+  ansible.builtin.set_fact:
+    renovate_merge_failed: >-
+      {{
+        renovate_merge_failed + [{
+          'line': renovate_merge_line ~ ': GitHub answered ' ~ renovate_merge_put.status ~ ' '
+                  ~ (renovate_merge_put.json.message | default(''))
+        }]
+      }}
+  when:
+    - renovate_merge_reason == 'ready'
+    - not renovate_merge_dry_run | bool
+    - renovate_merge_put.status != 200
