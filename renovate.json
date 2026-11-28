@@ -24,6 +24,7 @@
     ]
   },
   "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "automerge": true,
   "platformAutomerge": false,
   "prConcurrentLimit": 10,
