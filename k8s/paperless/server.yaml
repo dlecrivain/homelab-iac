@@ -55,22 +55,32 @@ spec:
             - name: consume
               mountPath: /usr/src/paperless/consume
           # The first start installs the OCR language pack and runs the migrations: up to 15 minutes before the probes of
-          # a running pod apply.
+          # a running pod apply. A probe asks the address of the pod, which Paperless refuses as a host name, so it names
+          # localhost, which Paperless always accepts.
           startupProbe:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
             periodSeconds: 10
             failureThreshold: 90
           readinessProbe:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
             periodSeconds: 15
           livenessProbe:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
             periodSeconds: 30
             failureThreshold: 5
           resources:

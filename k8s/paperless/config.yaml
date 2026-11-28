@@ -12,6 +12,8 @@ data:
   PAPERLESS_DBNAME: paperless
   PAPERLESS_DBUSER: paperless
   PAPERLESS_URL: https://paperless.lecrivaindaniel.fr
+  # Paperless answers only the names it is given: that of PAPERLESS_URL, localhost, and these.
+  PAPERLESS_ALLOWED_HOSTS: paperless.k8s.lecrivaindaniel.fr
   PAPERLESS_TIME_ZONE: Europe/Paris
   PAPERLESS_OCR_LANGUAGE: fra+eng
   PAPERLESS_OCR_LANGUAGES: fra
