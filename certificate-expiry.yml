@@ -3,7 +3,9 @@
 # themselves (Talos, Proxmox, cert-manager) and this is the check that they did: a server certificate that is still not renewed at
 # 30 days (14 for Proxmox) means the renewal does not happen. The authorities and the client configurations of talosctl and
 # kubectl are renewed by hand or by talos-updates.yml, and are warned about at 90 days. The Let's Encrypt certificate is watched by
-# the alert CertificateExpiresSoon of Prometheus, which is not repeated here.
+# the alert CertificateExpiresSoon of Prometheus, which is not repeated here. The login of the assistant of claude101 is read in
+# the same way: it lasts about four weeks and its owner renews it in a browser, so it is warned about at 8 days, which a weekly
+# run cannot miss.
 #
 # It runs on semaphore103, which reaches the nodes and holds the configurations of talosctl and of the account of the rebalance,
 # whose authorities are read from them. The Proxmox authority is read on pve1, which holds it for the whole cluster.
@@ -16,6 +18,8 @@
   vars:
     certificate_watch_warn_server_days: 30
     certificate_watch_warn_authority_days: 90
+    certificate_watch_warn_login_days: 8
+    certificate_watch_login_file: /home/claude/.claude/.credentials.json
   tasks:
     # pem is a command that prints the certificate, which openssl then reads. A node that is stopped for its maintenance does not
     # answer, and it is reported like any certificate that cannot be read.
@@ -76,6 +80,23 @@
       changed_when: false
       failed_when: false
 
+    # The file holds the tokens of the login as well: only the date at which it ends is read. There is none once it has ended.
+    - name: Read when the login of the assistant ends
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import datetime, json, sys
+            ends = json.load(open(sys.argv[1]))["claudeAiOauth"]["refreshTokenExpiresAt"] // 1000
+            print(datetime.datetime.fromtimestamp(ends, datetime.timezone.utc).strftime("%b %d %H:%M:%S %Y GMT"))
+            print(ends)
+          - "{{ certificate_watch_login_file }}"
+      delegate_to: claude101
+      register: certificate_watch_read_login
+      changed_when: false
+      failed_when: false
+
     # One row per certificate, the ones that end first at the top. days is none when the certificate could not be read.
     - name: Work out the days that are left, and what to say about them
       ansible.builtin.set_fact:
@@ -83,7 +104,9 @@
           {%- set out = [] -%}
           {%- set proxmox = {'item': {'name': 'Proxmox authority', 'what': 'authority', 'warn_days': certificate_watch_warn_authority_days},
               'stdout_lines': certificate_watch_read_pve.stdout_lines | default([])} -%}
-          {%- for r in certificate_watch_read.results + [proxmox] -%}
+          {%- set login = {'item': {'name': 'Login of claude101', 'what': 'login', 'warn_days': certificate_watch_warn_login_days},
+              'stdout_lines': certificate_watch_read_login.stdout_lines | default([])} -%}
+          {%- for r in certificate_watch_read.results + [proxmox, login] -%}
           {%- set lines = r.stdout_lines | default([]) -%}
           {%- set days = ((lines[1] | int - (now(fmt='%s') | int)) // 86400) if lines | length == 2 else none -%}
           {%- set status = 'PROBLEM' if (days is none or days < 0) else ('WARNING' if days < (r.item.warn_days | int) else 'OK') -%}
@@ -116,7 +139,9 @@
           <h2>Certificates that need attention</h2>
           <p>{{ certificate_watch_attention | length }} of {{ certificate_watch_rows | length }} certificates end soon, are over, or could not be read.
           A server certificate renews itself well before this: if one is listed, the renewal does not happen. An authority or a client
-          configuration is renewed by hand (<code>docs/kubernetes.md</code>, "Certificates").</p>
+          configuration is renewed by hand (<code>docs/kubernetes.md</code>, "Certificates"). The login of claude101 is renewed in a
+          browser: <code>ssh -t deploy@192.168.1.111 sudo -iu claude claude auth login</code>, after which its service starts again
+          by itself.</p>
           <table>
             <tr><th>Certificate</th><th>Kind</th><th>Ends</th><th>Days left</th><th>Status</th></tr>
             {% for r in certificate_watch_rows %}
