@@ -42,11 +42,11 @@
       "commitMessageExtra": "from {{{currentVersion}}} to {{{newVersion}}}"
     },
     {
-      "description": "A new digest of the same tag has no version to show",
+      "description": "A new digest of the same tag has no version to show. Its title names the digest, since Renovate stops merging by itself a pull request that has the title of one already merged",
       "matchUpdateTypes": [
         "digest"
       ],
-      "commitMessageExtra": "(same tag, rebuilt)"
+      "commitMessageExtra": "to {{{newDigestShort}}} (same tag, rebuilt)"
     },
     {
       "description": "Cilium carries the network of every pod and is synchronised by hand: its updates are pull requests that are merged by hand",
