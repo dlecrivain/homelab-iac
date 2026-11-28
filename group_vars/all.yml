@@ -169,7 +169,7 @@ smb_host: nfs101
 talos_version: v1.14.7
 talos_schematic_id: ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515
 talos_installer_image: "factory.talos.dev/metal-installer/{{ talos_schematic_id }}:{{ talos_version }}"
-kubernetes_version: "1.37.2"
+kubernetes_version: "1.37.3"
 talos_iso_volume: "Stockage_SSD:iso/talos-{{ talos_version }}-qemu-guest-agent.iso"
 # The nodes of the cluster, one control plane and one worker on each Proxmox node, numbered after it: 101 on pve1, 102 on pve2,
 # 103 on pve3. Each is created on pve1 by talos-create-vm.yml, installed with talosctl, then moved to its own node by
