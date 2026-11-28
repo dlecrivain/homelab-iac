@@ -25,6 +25,7 @@
   },
   "minimumReleaseAge": "3 days",
   "automerge": true,
+  "platformAutomerge": false,
   "prConcurrentLimit": 10,
   "labels": [
     "dependencies"
