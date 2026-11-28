@@ -1,11 +1,15 @@
 ---
-# Reuses existing host_vars data rather than a new per-host var; matches nothing if none tracked.
+# The units that are followed: those of this host's podman_units, and the services it names in node_exporter_extra_units, for
+# what runs without a container. Matches nothing if there is none.
 - name: Compute the systemd unit-include regex from this host's podman_units
   ansible.builtin.set_fact:
     node_exporter_systemd_unit_regex: >-
       {%- set unit_names = [] -%}
       {%- for unit in (podman_units | default([])) -%}
         {%- set _ = unit_names.append((unit.service_name | default(unit.name)) + '\.service') -%}
+      {%- endfor -%}
+      {%- for name in (node_exporter_extra_units | default([])) -%}
+        {%- set _ = unit_names.append(name + '\.service') -%}
       {%- endfor -%}
       {%- if unit_names | length > 0 -%}
       ^({{ unit_names | join('|') }})$
