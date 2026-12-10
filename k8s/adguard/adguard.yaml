@@ -32,7 +32,7 @@ spec:
                       - talos-wk102
       containers:
         - name: adguardhome
-          image: docker.io/adguard/adguardhome:v1.0.0
+          image: docker.io/adguard/adguardhome:v1.0.2
           ports:
             - name: dns-udp
               containerPort: 53
