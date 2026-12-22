@@ -73,7 +73,7 @@ spec:
             limits:
               memory: 1536Mi
         - name: matter-server
-          image: ghcr.io/matter-js/matterjs-server:1.6.1
+          image: ghcr.io/matter-js/matterjs-server:1.6.2
           env:
             - name: TZ
               value: Europe/Paris
