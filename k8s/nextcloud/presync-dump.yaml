@@ -1,0 +1,47 @@
+# A dump of the database before every synchronisation of this application, which Argo CD runs as a hook: the first start
+# of a newer version migrates the database, and a migration cannot be undone. If the dump fails the synchronisation stops
+# and nothing is replaced. The last two weeks are kept in the folder backups of the share nextcloud of nfs101.
+# The client has to be of the major version of the server or newer: pg_dump refuses to dump a newer server.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nextcloud-dump
+  namespace: nextcloud
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      containers:
+        - name: dump
+          image: docker.io/library/postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-secrets
+                  key: POSTGRES_PASSWORD
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /share/backups
+              file=/share/backups/nextcloud-$(date +%Y%m%d-%H%M%S).dump
+              pg_dump -h 192.168.1.130 -p 5438 -U nextcloud -Fc nextcloud > "$file.tmp"
+              mv "$file.tmp" "$file"
+              find /share/backups -name 'nextcloud-*.dump' -mtime +14 -delete
+              ls -l "$file"
+          volumeMounts:
+            - name: share
+              mountPath: /share
+      volumes:
+        - name: share
+          nfs:
+            server: 192.168.1.130
+            path: /srv/nfs/nextcloud

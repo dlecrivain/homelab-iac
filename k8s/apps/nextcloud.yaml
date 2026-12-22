@@ -1,0 +1,23 @@
+# Nextcloud: files, notes, tasks and calendars. Argo CD applies a change of its manifests by itself, and puts back what is changed
+# by hand. Its Deployment is replaced as a whole on every change, so an update of the image means a short interruption.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nextcloud
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dlecrivain/homelab-iac.git
+    targetRevision: main
+    path: k8s/nextcloud
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nextcloud
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
