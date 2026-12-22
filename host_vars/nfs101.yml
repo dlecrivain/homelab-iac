@@ -25,6 +25,9 @@ nfs_shares:
     group: "65534"
   # The configuration and the data of AdGuard Home.
   - name: adguard
+  # The music that Downtify downloads, and its settings, caches and database dumps.
+  - name: music
+  - name: downtify
 
 # The databases of the applications of the cluster, one container each on the local disk, reached by the nodes alone.
 postgres_instances:
@@ -56,6 +59,13 @@ postgres_instances:
     port: 5436
     database: semaphore
     user: semaphore
+    clients: "{{ nfs_clients }}"
+  - name: downtify
+    image: "{{ postgres_image }}"
+    major: 18
+    port: 5437
+    database: downtify
+    user: downtify
     clients: "{{ nfs_clients }}"
   # Immich needs the vector extensions of its own image, which is still on Postgres 14.
   - name: immich
@@ -96,6 +106,9 @@ podman_units:
   - name: postgres_semaphore-bck
     service_name: postgres-semaphore-bck
     scope: user
+  - name: postgres_downtify
+    service_name: postgres-downtify
+    scope: user
 health_check_podman_user: deploy
 health_check_containers:
   - postgres_paperless
@@ -103,6 +116,7 @@ health_check_containers:
   - postgres_grafana
   - postgres_immich
   - postgres_semaphore-bck
+  - postgres_downtify
   - mariadb_phpipam
 
 # The share that the devices of the Aqara doorbell write their clips to, on a volume of its own, see "SMB share for the Aqara doorbell" in
@@ -162,6 +176,12 @@ pcloud_backup_jobs:
     mode: copy
     source: /srv/aqara
     dest: "pcloud:Backups/Aqara"
+    extra_args: "--min-age 10m"
+  # The music that Downtify downloads: the copy never deletes anything, and files younger than 10 minutes wait for the next run.
+  - name: Music
+    mode: copy
+    source: /srv/nfs/music
+    dest: "pcloud:Music"
     extra_args: "--min-age 10m"
   # The archives of the configuration are never deleted from the cloud storage by this copy.
   - name: Home Assistant configuration
