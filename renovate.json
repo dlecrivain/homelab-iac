@@ -92,6 +92,16 @@
       "enabled": false
     },
     {
+      "description": "Nextcloud goes up one major version at a time, and its applications (Notes, Tasks, Calendar) may not support a new one yet: a major version is a pull request that is merged by hand",
+      "matchPackageNames": [
+        "/library\\/nextcloud$/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    },
+    {
       "description": "The Semaphore of the cluster is bumped by update-semaphore-bck.yml, which commits the new tag of the latest release of its major line, and Argo CD deploys it",
       "matchPackageNames": [
         "/semaphoreui\\/semaphore$/"
