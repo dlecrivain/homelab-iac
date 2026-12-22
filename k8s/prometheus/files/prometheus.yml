@@ -68,6 +68,9 @@ scrape_configs:
       - targets: ["https://semaphore-bck.lecrivaindaniel.fr/api/ping"]
         labels:
           service: semaphore-bck
+      - targets: ["https://music.lecrivaindaniel.fr/api/health"]
+        labels:
+          service: downtify
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -94,6 +97,9 @@ scrape_configs:
       - targets: ["192.168.1.130:5433"]
         labels:
           service: postgres-homeassistant
+      - targets: ["192.168.1.130:5437"]
+        labels:
+          service: postgres-downtify
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
