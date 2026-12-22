@@ -1,0 +1,86 @@
+# Downtify, which downloads music into the share music of nfs101 and plays it. Its settings and caches are on the share
+# downtify, its database is outside the cluster. One replica that is replaced as a whole on an update, never two at once: two
+# instances must not write the same files. The first start of a newer version migrates the database: presync-dump.yaml takes a
+# dump of it before every synchronisation.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: downtify
+  namespace: downtify
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: downtify
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: downtify
+    spec:
+      # Kubernetes would give the pod variables named after its Services, among them DOWNTIFY_PORT=tcp://<address>:8000 for
+      # the Service called downtify, which Downtify reads as the port to listen on.
+      enableServiceLinks: false
+      containers:
+        - name: downtify
+          image: ghcr.io/henriquesebastiao/downtify:3.16.1
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: downtify
+            - secretRef:
+                name: downtify-secrets
+          volumeMounts:
+            - name: music
+              mountPath: /downloads
+            - name: data
+              mountPath: /data
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 5
+          # A conversion by ffmpeg is what takes the most memory; the limit leaves room for two at once.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: music
+          nfs:
+            server: 192.168.1.130
+            path: /srv/nfs/music
+        - name: data
+          nfs:
+            server: 192.168.1.130
+            path: /srv/nfs/downtify
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: downtify
+  namespace: downtify
+spec:
+  selector:
+    app.kubernetes.io/name: downtify
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

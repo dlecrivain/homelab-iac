@@ -1,0 +1,18 @@
+# The settings of Downtify that are not kept in its database. The password of the database is in the downtify-secrets Secret,
+# made by hand because this repository is public, see the README. The database is the Postgres of nfs101, on its own disk.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: downtify
+  namespace: downtify
+data:
+  TZ: Europe/Paris
+  POSTGRES_HOST: 192.168.1.130
+  POSTGRES_PORT: "5437"
+  POSTGRES_USER: downtify
+  POSTGRES_DB: downtify
+  # Traefik reaches the pod from the network of the pods: the addresses of the clients come in its forwarded headers.
+  DOWNTIFY_TRUSTED_PROXIES: 10.244.0.0/16
+  # The announcement on the local network finds nothing from inside a pod, and the probes below decide the health of the pod.
+  DOWNTIFY_DISCOVERY: "false"
+  DOWNTIFY_HEALTHCHECK: "0"
