@@ -28,6 +28,8 @@ nfs_shares:
   # The music that Downtify downloads, and its settings, caches and database dumps.
   - name: music
   - name: downtify
+  # Nextcloud whole (html: its code, its configuration and the files of its users in data) and its database dumps.
+  - name: nextcloud
 
 # The databases of the applications of the cluster, one container each on the local disk, reached by the nodes alone.
 postgres_instances:
@@ -66,6 +68,13 @@ postgres_instances:
     port: 5437
     database: downtify
     user: downtify
+    clients: "{{ nfs_clients }}"
+  - name: nextcloud
+    image: "{{ postgres_image }}"
+    major: 18
+    port: 5438
+    database: nextcloud
+    user: nextcloud
     clients: "{{ nfs_clients }}"
   # Immich needs the vector extensions of its own image, which is still on Postgres 14.
   - name: immich
@@ -109,6 +118,9 @@ podman_units:
   - name: postgres_downtify
     service_name: postgres-downtify
     scope: user
+  - name: postgres_nextcloud
+    service_name: postgres-nextcloud
+    scope: user
 health_check_podman_user: deploy
 health_check_containers:
   - postgres_paperless
@@ -117,6 +129,7 @@ health_check_containers:
   - postgres_immich
   - postgres_semaphore-bck
   - postgres_downtify
+  - postgres_nextcloud
   - mariadb_phpipam
 
 # The share that the devices of the Aqara doorbell write their clips to, on a volume of its own, see "SMB share for the Aqara doorbell" in
@@ -183,6 +196,20 @@ pcloud_backup_jobs:
     source: /srv/nfs/music
     dest: "pcloud:Music"
     extra_args: "--min-age 10m"
+  # The files of the users of Nextcloud, the notes included. The previews, the trash bins, the unfinished uploads and the log are left
+  # out, and the copy never deletes anything. The tasks and the calendars are in the database, which this host dumps itself.
+  - name: Nextcloud files
+    mode: copy
+    source: /srv/nfs/nextcloud
+    dest: "pcloud:Backups/Nextcloud"
+    extra_args: >-
+      --min-age 10m
+      --filter "- /html/data/appdata_*/**"
+      --filter "- /html/data/*/files_trashbin/**"
+      --filter "- /html/data/*/uploads/**"
+      --filter "- /html/data/*.log"
+      --filter "+ /html/data/**"
+      --filter "- *"
   # The archives of the configuration are never deleted from the cloud storage by this copy.
   - name: Home Assistant configuration
     mode: copy
