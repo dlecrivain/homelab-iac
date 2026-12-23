@@ -28,6 +28,8 @@ nfs_shares:
   # The music that Downtify downloads, and its settings, caches and database dumps.
   - name: music
   - name: downtify
+  # The dumps of the database of Joplin Server, which holds the notes and their attachments.
+  - name: joplin
   - name: nextcloud
     state: absent
 
@@ -68,6 +70,13 @@ postgres_instances:
     port: 5437
     database: downtify
     user: downtify
+    clients: "{{ nfs_clients }}"
+  - name: joplin
+    image: "{{ postgres_image }}"
+    major: 18
+    port: 5438
+    database: joplin
+    user: joplin
     clients: "{{ nfs_clients }}"
   - name: nextcloud
     state: absent
@@ -115,6 +124,9 @@ podman_units:
   - name: postgres_downtify
     service_name: postgres-downtify
     scope: user
+  - name: postgres_joplin
+    service_name: postgres-joplin
+    scope: user
 health_check_podman_user: deploy
 health_check_containers:
   - postgres_paperless
@@ -123,6 +135,7 @@ health_check_containers:
   - postgres_immich
   - postgres_semaphore-bck
   - postgres_downtify
+  - postgres_joplin
   - mariadb_phpipam
 
 # The share that the devices of the Aqara doorbell write their clips to, on a volume of its own, see "SMB share for the Aqara doorbell" in
