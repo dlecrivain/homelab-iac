@@ -30,8 +30,6 @@ nfs_shares:
   - name: downtify
   # The dumps of the database of Joplin Server, which holds the notes and their attachments.
   - name: joplin
-  - name: nextcloud
-    state: absent
 
 # The databases of the applications of the cluster, one container each on the local disk, reached by the nodes alone.
 postgres_instances:
@@ -77,10 +75,6 @@ postgres_instances:
     port: 5438
     database: joplin
     user: joplin
-    clients: "{{ nfs_clients }}"
-  - name: nextcloud
-    state: absent
-    port: 5438
     clients: "{{ nfs_clients }}"
   # Immich needs the vector extensions of its own image, which is still on Postgres 14.
   - name: immich
