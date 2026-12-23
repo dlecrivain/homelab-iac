@@ -1,0 +1,16 @@
+# The settings of Joplin Server. The password of the database is in the joplin-secrets Secret, made by hand because this repository
+# is public, see the README. The database is the Postgres of nfs101, on its own disk, and holds the notes and their attachments.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: joplin
+  namespace: joplin
+data:
+  # Joplin Server refuses a request for any other name than this one.
+  APP_BASE_URL: https://joplin.lecrivaindaniel.fr
+  APP_PORT: "22300"
+  DB_CLIENT: pg
+  POSTGRES_HOST: 192.168.1.130
+  POSTGRES_PORT: "5438"
+  POSTGRES_DATABASE: joplin
+  POSTGRES_USER: joplin

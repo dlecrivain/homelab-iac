@@ -46,6 +46,7 @@ which hold them with room to spare. Nothing is stopped on a schedule any more.
 | Immich | The photo and video library: server, machine learning and Valkey as pods, photos on `nfs101` and database in its Postgres | `immich` |
 | phpIPAM | The address manager the playbooks call as an API, and its subnet scan; database in the MariaDB of `nfs101` | `phpipam` |
 | Downtify | The music downloader and player at `music.lecrivaindaniel.fr`: music and settings on `nfs101`, database in its Postgres, music copied to the cloud storage every night | `downtify` |
+| Joplin Server | The synchronisation of the notes of the Joplin applications at `joplin.lecrivaindaniel.fr`: notes and attachments in its Postgres of `nfs101` | `joplin` |
 | Home Assistant | The home automation, with its Matter server, in one pod on the host network of a worker; configuration on `nfs101`, history in its Postgres | `homeassistant` |
 | Prometheus, Alertmanager | Scrape the exporters and the probes, raise and mail the alerts; the database is on `nfs101`, with a snapshot every night | `monitoring` |
 | Grafana | The dashboards of Prometheus, provisioned from `k8s/grafana`; its state is in a Postgres of `nfs101` | `monitoring` |
@@ -170,7 +171,8 @@ talosctl get members                           # the nodes of the cluster
   git. If the cluster is rebuilt, make it again with the three keys `applicationKey`, `applicationSecret` and
   `applicationConsumerKey`. `paperless-secrets` of `paperless` (`PAPERLESS_DBPASS`, `PAPERLESS_SECRET_KEY`) is made the same
   way, from `/var/lib/postgres/paperless.env` on `nfs101` and the key Paperless already used, and so is `downtify-secrets` of
-  `downtify` (`POSTGRES_PASSWORD`, from `/var/lib/postgres/downtify.env`).
+  `downtify` (`POSTGRES_PASSWORD`, from `/var/lib/postgres/downtify.env`) and `joplin-secrets` of `joplin` (`POSTGRES_PASSWORD`, from
+  `/var/lib/postgres/joplin.env`).
 - **Certificates** renew themselves. Check with `kubectl -n traefik get certificate`.
 
 ## 7. Updates and changing the system
