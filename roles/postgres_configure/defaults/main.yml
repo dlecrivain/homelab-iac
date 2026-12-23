@@ -4,8 +4,10 @@
 # tasks/layout.yml; the data of a version from 18 is in a directory of its own). initdb_args (arguments of initdb, read
 # when the cluster is created) and shm_size (size of /dev/shm, for an image whose default of 64 MB is too small) are
 # optional. The password is generated on the host the first time and read from there to make the Secret of the
-# application by hand, since this repository is public.
+# application by hand, since this repository is public. An entry with state: absent is removed with its data and its dumps, and
+# can be taken out of the list afterwards.
 postgres_instances: []
+postgres_instances_absent: "{{ postgres_instances | selectattr('state', 'defined') | selectattr('state', 'equalto', 'absent') | list }}"
 
 postgres_root: /var/lib/postgres
 postgres_backup_dir: /var/backups/postgres

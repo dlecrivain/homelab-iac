@@ -19,5 +19,8 @@ nfs_clients: []
 
 # The shares. name is the directory; readers are hosts that mount it read-only, with root squashed unless readers_root_squash
 # is false (for files that only root can read, such as a configuration with its secrets); owner, group and mode set the
-# directory, root and 0755 when left out.
+# directory, root and 0755 when left out. A share with state: absent is no longer exported and is deleted with its files, and can be
+# taken out of the list afterwards.
 nfs_shares: []
+nfs_shares_absent: "{{ nfs_shares | selectattr('state', 'defined') | selectattr('state', 'equalto', 'absent') | list }}"
+nfs_shares_present: "{{ nfs_shares | difference(nfs_shares_absent) }}"

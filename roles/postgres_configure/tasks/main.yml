@@ -34,9 +34,17 @@
     - containers/systemd
     - systemd/user
 
+# First, so that a new instance can take the port of one that goes.
+- name: Remove the instances that are given up
+  ansible.builtin.include_tasks: remove.yml
+  loop: "{{ postgres_instances_absent }}"
+  loop_control:
+    loop_var: pg
+    label: "{{ pg.name }}"
+
 - name: Set up each instance
   ansible.builtin.include_tasks: instance.yml
-  loop: "{{ postgres_instances }}"
+  loop: "{{ postgres_instances | difference(postgres_instances_absent) }}"
   loop_control:
     loop_var: pg
     label: "{{ pg.name }}"

@@ -1,0 +1,68 @@
+---
+# Removes the instance pg for good: its units, its firewall rules, its data, its password and its dumps. Nothing is left to go back
+# to but the last vzdump of the host.
+- name: Refuse a name that would reach beyond one instance
+  ansible.builtin.assert:
+    that: pg.name is match('^[a-z0-9][a-z0-9-]*$')
+
+- name: Stop {{ pg.name }} and its nightly dump
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    scope: user
+  loop:
+    - "postgres-dump-{{ pg.name }}.timer"
+    - "postgres-{{ pg.name }}.service"
+  register: postgres_stopped
+  failed_when: postgres_stopped is failed and 'Could not find the requested service' not in postgres_stopped.msg
+
+- name: Delete the units of {{ pg.name }}
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.config/{{ item }}"
+    state: absent
+  loop:
+    - "containers/systemd/postgres-{{ pg.name }}.container"
+    - "systemd/user/postgres-dump-{{ pg.name }}.service"
+    - "systemd/user/postgres-dump-{{ pg.name }}.timer"
+    - "systemd/user/timers.target.wants/postgres-dump-{{ pg.name }}.timer"
+  register: postgres_removed_units
+
+- name: Reload the user systemd instance to forget the units
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+  when: postgres_removed_units is changed
+
+- name: Close the port of {{ pg.name }}
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ pg.port }}" protocol="tcp" accept'
+    permanent: true
+    immediate: true
+    state: disabled
+  become: true
+  loop: "{{ pg.clients }}"
+
+# The files belong to a sub-uid of the connecting user, who can delete them only from inside its user namespace.
+- name: Delete the data of {{ pg.name }}
+  ansible.builtin.command: "podman unshare rm -rf {{ postgres_root }}/{{ pg.name }}"
+  args:
+    removes: "{{ postgres_root }}/{{ pg.name }}"
+
+- name: Delete the environment file of {{ pg.name }}
+  ansible.builtin.file:
+    path: "{{ postgres_root }}/{{ pg.name }}.env"
+    state: absent
+
+- name: Find the dumps of {{ pg.name }}
+  ansible.builtin.find:
+    paths: "{{ postgres_backup_dir }}"
+    patterns: "{{ pg.name }}-[0-9]*.dump*"
+  register: postgres_removed_dumps
+
+- name: Delete the dumps of {{ pg.name }}
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ postgres_removed_dumps.files }}"
+  loop_control:
+    label: "{{ item.path }}"

@@ -71,7 +71,7 @@
     owner: "{{ item.owner | default('root') }}"
     group: "{{ item.group | default('root') }}"
     mode: "{{ item.mode | default('0755') }}"
-  loop: "{{ nfs_shares }}"
+  loop: "{{ nfs_shares_present }}"
   loop_control:
     label: "{{ item.name }}"
   become: true
@@ -99,7 +99,7 @@
     nfs_newline: "\n"
     nfs_export_lines: >-
       {%- set out = [] -%}
-      {%- for share in nfs_shares -%}
+      {%- for share in nfs_shares_present -%}
         {%- set specs = [] -%}
         {%- for c in nfs_clients -%}
           {%- set _ = specs.append(c ~ '(rw,sync,no_subtree_check,no_root_squash)') -%}
@@ -136,6 +136,22 @@
   changed_when: true
   when: nfs_exports is changed
 
+- name: Refuse a share name that would reach beyond one directory
+  ansible.builtin.assert:
+    that: item.name is match('^[a-z0-9][a-z0-9-]*$')
+  loop: "{{ nfs_shares_absent }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Delete the shares that are given up
+  ansible.builtin.file:
+    path: "{{ nfs_root }}/{{ item.name }}"
+    state: absent
+  loop: "{{ nfs_shares_absent }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+
 - name: Open NFS to the nodes and the readers only
   ansible.posix.firewalld:
     rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="2049" protocol="tcp" accept'
@@ -143,4 +159,4 @@
     immediate: true
     state: enabled
   become: true
-  loop: "{{ (nfs_clients + (nfs_shares | map(attribute='readers', default=[]) | flatten)) | unique | list }}"
+  loop: "{{ (nfs_clients + (nfs_shares_present | map(attribute='readers', default=[]) | flatten)) | unique | list }}"
