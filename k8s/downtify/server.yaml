@@ -55,13 +55,14 @@ spec:
               port: http
             periodSeconds: 30
             failureThreshold: 5
-          # A conversion by ffmpeg is what takes the most memory; the limit leaves room for two at once.
+          # The server itself takes about 250 MiB. For every song it looks up on YouTube, to download or to stream, yt-dlp runs
+          # deno, about 300 MiB for a few seconds: the limit leaves room for five at once and the conversions by ffmpeg.
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 512Mi
             limits:
-              memory: 1Gi
+              memory: 2Gi
       volumes:
         - name: music
           nfs:
