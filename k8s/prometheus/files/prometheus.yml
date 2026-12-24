@@ -71,6 +71,9 @@ scrape_configs:
       - targets: ["https://music.lecrivaindaniel.fr/api/health"]
         labels:
           service: downtify
+      - targets: ["https://joplin.lecrivaindaniel.fr/api/ping"]
+        labels:
+          service: joplin
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
