@@ -21,7 +21,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: joplin
-          image: docker.io/joplin/server:3.7.6
+          image: docker.io/joplin/server:3.8.1
           ports:
             - name: http
               containerPort: 22300
