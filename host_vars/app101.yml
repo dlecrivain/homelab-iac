@@ -1,2 +1,3 @@
 ansible_host: 192.168.1.116 # static IP assigned via phpIPAM by provision-vm.yml
 ansible_user: deploy
+mail_settings_file: /etc/mail-settings.env # written by write-mail-settings.yml

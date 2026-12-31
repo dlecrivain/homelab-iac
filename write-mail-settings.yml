@@ -1,0 +1,32 @@
+---
+# Writes the mail settings of the reports (see the send_report role) into a file of the hosts whose host_vars give mail_settings_file,
+# for a service that sends its own mail. Only root can read the file. Run it again after SMTP_PASSWORD changes.
+- name: Give the mail settings to the hosts whose services send mail
+  hosts: "{{ target_hosts | default('proxmox_all_qemu:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby') }}"
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Stop unless every setting is there
+      ansible.builtin.assert:
+        that: "[smtp_host, smtp_port | string, smtp_user, smtp_password, notify_email_to] | reject('equalto', '') | length == 5"
+        fail_msg: "SMTP_USER, SMTP_PASSWORD or NOTIFY_EMAIL_TO is missing from the Variable Group"
+        quiet: true
+      run_once: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write the settings
+      ansible.builtin.copy:
+        dest: "{{ mail_settings_file }}"
+        content: |
+          SMTP_HOST={{ smtp_host }}
+          SMTP_PORT={{ smtp_port }}
+          SMTP_USER={{ smtp_user }}
+          SMTP_PASSWORD={{ smtp_password }}
+          NOTIFY_EMAIL_TO={{ notify_email_to }}
+        owner: root
+        group: root
+        mode: "0600"
+      when: mail_settings_file is defined
+      no_log: true
+      diff: false

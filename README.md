@@ -96,6 +96,7 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
 | `katello-repo-policy.yml` | Applies `katello_repo_policies` to the Katello repositories (download policy and architectures) and synchronizes them. `-e katello_repo_policy_check_only=true` only shows what each one has now. See [Katello download policy](#katello-download-policy). |
 | `katello-repo-sync.yml` | Synchronizes one Katello repository immediately (`-e katello_sync_repo` and `katello_sync_product`, default `EPEL 10` in `Rocky Linux 10`). |
 | `test-email.yml` | Sends one test email to check the SMTP credentials. |
+| `write-mail-settings.yml` | Writes the same mail settings into a file that only root can read, on the hosts whose `host_vars` give `mail_settings_file`, for a service that sends its own mail. |
 
 ## Repository structure
 
