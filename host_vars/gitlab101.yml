@@ -1,2 +1,21 @@
 ansible_host: 192.168.1.115 # static IP assigned via phpIPAM by provision-vm.yml
 ansible_user: deploy
+
+health_check_podman_user: deploy
+health_check_containers:
+  - gitlab
+health_check_retries: 40
+health_check_delay: 15
+
+podman_units:
+  - name: gitlab
+    scope: user
+
+# Traefik runs on any node of the cluster and connects from its address: talos-cp101 to 103, then talos-wk101 to 103.
+gitlab_proxies:
+  - 192.168.1.124
+  - 192.168.1.127
+  - 192.168.1.113
+  - 192.168.1.125
+  - 192.168.1.126
+  - 192.168.1.118
