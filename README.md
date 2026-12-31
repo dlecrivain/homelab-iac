@@ -74,6 +74,7 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
 | `configure-nfs.yml` | Serves the files of the Kubernetes test cluster over NFSv4 from `nfs101`, on a volume of its own, to the nodes of the cluster and to the hosts that read a share. See [NFS server for the Kubernetes test cluster](#nfs-server-for-the-kubernetes-test-cluster). |
 | `configure-postgres.yml` | Runs the Postgres databases of the Kubernetes test cluster as rootless containers on `nfs101`, one per application, each on its own port and reachable by the nodes only, with a nightly dump. |
 | `configure-mariadb.yml` | Runs the MariaDB databases of the Kubernetes test cluster (phpIPAM's) as rootless containers on `nfs101`, same arrangement as `configure-postgres.yml`: one container per application on the local disk, its own port reachable by the nodes and the probe only, passwords generated on the host, and a nightly dump at 03:40. |
+| `configure-gitlab.yml` | Runs GitLab Community Edition as one rootless container on `gitlab_host` (`gitlab101`), with its data on a volume of its own. See [GitLab](#gitlab). |
 | `upgrade-postgres.yml` | Moves one of those databases to the major version its entry in `postgres_instances` names (`-e pg_name=<instance>`): a dump, a new container with its own data directory, a restore, and a check that every table has the same number of rows. The data of the previous version is kept as the way back. See [Paperless](docs/paperless.md). |
 | `upgrade-semaphore-db.yml` | Moves the database of `semaphore103` to the Postgres major version that `roles/semaphore_provision/files/semaphore-db.container` names (`-e peer_host=semaphore103`), by a dump and a restore: snapshot of the VM, dump, new container on a volume of its own, restore, check that every table has the same number of rows, then Semaphore starts again. The previous volume, the dump, the previous Quadlet and the snapshot are kept as the way back. Run from `semaphore-bck`, never from `semaphore103` itself, since Semaphore and its database are stopped while it runs. |
 | `configure-monitoring.yml` | Installs `node_exporter` and `smartctl_exporter` and registers every VM and node with Prometheus. Safe to re-run, and the way a new exporter version reaches the hosts. See [Monitoring](#monitoring). |
@@ -113,7 +114,7 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
 - `tasks/`: task files shared by several playbooks: `commit_and_push.yml` (every playbook that commits back to this repository), `check_unit_for_update.yml` (the read-only scan in `check-image-updates.yml`) and `talos_update_node.yml` (one node of `talos-updates.yml`) and `kubernetes_capacity_gate.yml` (whether the other workers can take the pods of the Talos nodes that are about to stop) and `talos_renew_config.yml` (renews the client certificate of `talosctl` before it ends).
 - `roles/`, by area:
   - **Patching**: `check_updates`, `apply_updates`, `reboot_and_wait`, `health_check`, `host_status`, `proxmox_snapshot`, `cleanup_snapshot`.
-  - **Containers**: `podman_update` (pull and restart a Quadlet unit), `image_retention` (keep the two most recent images per repository), and one `*_configure` role per service that still runs on a VM (`paperless`, `homeassistant`, `grafana`), plus `paperless_sync` (the script that keeps Paperless in step with the cloud storage).
+  - **Containers**: `podman_update` (pull and restart a Quadlet unit), `image_retention` (keep the two most recent images per repository), and one `*_configure` role per service that runs on a VM (`gitlab`, `postgres`, `mariadb`), plus `paperless_sync` (the script that keeps Paperless in step with the cloud storage).
   - **Proxmox**: `pve_placement` (where an evacuated VM goes), `pve_evacuate_host`, `pve_migrate_vm`, `pve_rebalance`, `pve_mesh`, `pve_corosync`, `pve_clone_vm`, `pve_destroy_vm`, `resolve_proxmox_api_host`.
   - **Backups**: `vzdump_backup`, `pcloud_backup_job`.
   - **Katello**: `katello_promote`, `katello_cv_retention`, `katello_register_host`, `katello_deregister_host`, `katello_repo_cleanup`.
@@ -356,6 +357,16 @@ The chime of the Aqara Video Doorbell G4 (the indoor unit, "Doorbell Repeater", 
 - **Copy to the cloud storage**: `pcloud-backups.yml` copies the files from this host, like the others, with the pCloud token in `/root/.config/rclone/rclone.conf` (`rclone authorize "pcloud"` on a machine with a browser, put there by hand, mode 0600), on the same Semaphore schedule. The job is in `pcloud_backup_jobs` in `host_vars/nfs101.yml`: files younger than 10 minutes wait for the next run, since the device may still be writing them, and nothing is ever deleted from the cloud storage. The host faces a device that is not trusted and holds the pCloud token, which is the price of having one host: if the token leaks, it is revoked at pCloud and `rclone.conf` is made again.
 - **Retention**: the Aqara Home app deletes the clips from the share after the delay chosen in it (90 days). The copy to the cloud storage keeps them.
 
+
+### GitLab
+
+`gitlab101` hosts the private Git repositories of the homelab. `configure-gitlab.yml` (the `gitlab_configure` role) runs the official image as one rootless container:
+
+- **Access**: Traefik publishes `gitlab_hostname` with TLS, and firewalld opens the web port to the addresses of `gitlab_proxies` only (the nodes of the cluster, in `host_vars/gitlab101.yml`). Git over SSH goes straight to the VM on `gitlab_ssh_port`, open to the local network, since the wildcard name leads to Traefik.
+- **Accounts**: nobody can create one by themselves. The first start writes the password of `root` to `config/initial_root_password` in `gitlab_root`, a file that GitLab deletes after a day.
+- **Memory**: `gitlab.rb.j2` holds the settings GitLab documents for a few users on little memory, which fit a VM of 4 GB. The registry, Pages and the built-in monitoring are not used.
+- **Data**: everything is in `gitlab_root`, on `gitlab_lv`, which `lvm_grow` brings to `gitlab_data_size_gb` on a disk that `vzdump` keeps. `config/gitlab-secrets.json` decrypts what the database holds, so the two are only of use together.
+- **Updates**: `gitlab_version` in `group_vars/all.yml`, applied by running the playbook again. An update may not skip the versions x.2, x.5, x.8 and x.11, where GitLab migrates its data.
 
 ### Home Assistant
 

@@ -1,0 +1,21 @@
+[Unit]
+Description=GitLab
+
+[Container]
+Image={{ gitlab_image }}
+ContainerName=gitlab
+HostName={{ gitlab_hostname }}
+Volume={{ gitlab_root }}/config:/etc/gitlab:Z
+Volume={{ gitlab_root }}/logs:/var/log/gitlab:Z
+Volume={{ gitlab_root }}/data:/var/opt/gitlab:Z
+PublishPort={{ gitlab_http_port }}:80
+PublishPort={{ gitlab_ssh_port }}:22
+ShmSize=256m
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

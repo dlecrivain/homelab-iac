@@ -1,0 +1,8 @@
+---
+- name: Configure GitLab
+  hosts: "{{ gitlab_host | default('gitlab101') }}"
+  gather_facts: false
+  tasks:
+    - name: Run the GitLab container
+      include_role:
+        name: gitlab_configure

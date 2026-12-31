@@ -1,0 +1,151 @@
+---
+# Runs rootless as the connecting user, like postgres_configure: root in the container is that user on the host.
+- name: Refuse to run without the addresses of the reverse proxy
+  ansible.builtin.assert:
+    that: gitlab_proxies | length > 0
+    fail_msg: "gitlab_proxies is empty: nothing could reach the web interface"
+
+- name: Let the user's services run without a login session
+  ansible.builtin.command: "loginctl enable-linger {{ ansible_user }}"
+  args:
+    creates: "/var/lib/systemd/linger/{{ ansible_user }}"
+  become: true
+
+- name: Keep the audit log of the container runtime from filling its volume
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/audit_container_runtime.yml"
+
+# The volume is created small, then grown by lvm_grow, which adds a virtual disk to the VM when the volume group has too
+# little room.
+- name: Create the volume of the data
+  community.general.lvol:
+    vg: "{{ gitlab_vg }}"
+    lv: "{{ gitlab_lv }}"
+    size: 1g
+    shrink: false
+  become: true
+
+- name: Create the file system
+  community.general.filesystem:
+    fstype: xfs
+    dev: "/dev/{{ gitlab_vg }}/{{ gitlab_lv }}"
+  become: true
+
+- name: Mount it
+  ansible.posix.mount:
+    path: "{{ gitlab_root }}"
+    src: "/dev/{{ gitlab_vg }}/{{ gitlab_lv }}"
+    fstype: xfs
+    opts: defaults,nodev,nosuid
+    state: mounted
+  become: true
+
+- name: Give the data and the images their room
+  ansible.builtin.include_role:
+    name: lvm_grow
+  vars:
+    lvm_grow_targets:
+      - lv: "{{ gitlab_lv }}"
+        size_gb: "{{ gitlab_data_size_gb }}"
+      - lv: lv_home
+        size_gb: "{{ gitlab_home_size_gb }}"
+
+- name: Hand the volume to the connecting user
+  ansible.builtin.file:
+    path: "{{ gitlab_root }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0711'
+  become: true
+
+# No mode: GitLab gives each of them the one it wants.
+- name: Create the directories of GitLab and of the user's units
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ gitlab_root }}/config"
+    - "{{ gitlab_root }}/logs"
+    - "{{ gitlab_root }}/data"
+    - "/home/{{ ansible_user }}/.config/containers/systemd"
+
+- name: Deploy the settings of GitLab
+  ansible.builtin.template:
+    src: gitlab.rb.j2
+    dest: "{{ gitlab_root }}/config/gitlab.rb"
+    mode: '0600'
+  register: gitlab_settings
+
+- name: Deploy the Quadlet unit
+  ansible.builtin.template:
+    src: gitlab.container.j2
+    dest: "/home/{{ ansible_user }}/.config/containers/systemd/gitlab.container"
+    mode: '0644'
+  register: gitlab_quadlet
+
+- name: Open the web port to the reverse proxy only
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ gitlab_http_port }}" protocol="tcp" accept'
+    permanent: true
+    immediate: true
+    state: enabled
+  become: true
+  loop: "{{ gitlab_proxies }}"
+
+- name: Open Git over SSH to the local network
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ gitlab_ssh_clients }}" port port="{{ gitlab_ssh_port }}" protocol="tcp" accept'
+    permanent: true
+    immediate: true
+    state: enabled
+  become: true
+
+- name: Reload the user systemd instance to pick up the regenerated unit
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+  when: gitlab_quadlet is changed
+
+- name: Pull the image, which takes longer than a unit may take to start
+  ansible.builtin.command: "podman pull --quiet {{ gitlab_image }}"
+  changed_when: false
+
+# GitLab applies its settings each time the container starts.
+- name: Restart GitLab after a change
+  ansible.builtin.systemd:
+    name: gitlab.service
+    state: restarted
+    scope: user
+  when: gitlab_quadlet is changed or gitlab_settings is changed
+
+- name: Make sure GitLab is running
+  ansible.builtin.systemd:
+    name: gitlab.service
+    state: started
+    scope: user
+
+# The first start creates the database, and a new version migrates it.
+- name: Wait until GitLab answers
+  ansible.builtin.command: podman healthcheck run gitlab
+  register: gitlab_health
+  until: gitlab_health.rc == 0
+  retries: 80
+  delay: 15
+  changed_when: false
+
+# These settings are in the database, not in gitlab.rb.
+- name: Let nobody create an account by themselves, and send no usage data
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - gitlab
+      - gitlab-rails
+      - runner
+      - |
+        settings = ApplicationSetting.current
+        settings.assign_attributes(signup_enabled: false, usage_ping_enabled: false, gitlab_product_usage_data_enabled: false, prometheus_metrics_enabled: false)
+        puts "changed" if settings.changed?
+        settings.save!
+  register: gitlab_database_settings
+  changed_when: "'changed' in gitlab_database_settings.stdout"
