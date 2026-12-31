@@ -229,7 +229,7 @@
 # cache and so repoints any floating tag - harmless where the deployed tag is pinned, but it would
 # move the tags of semaphore103 off the version that update-semaphore-peer.yml chose, so it is excluded.
 - name: Read-only scan of every other podman-managed container for a newer image
-  hosts: "{{ target_hosts | default('proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_standby') }}"
+  hosts: "{{ target_hosts | default('proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby') }}"
   gather_facts: false
   vars:
     watched_container_names: "{{ hostvars['localhost'].image_update_watch_list | map(attribute='container_name') | list }}"
