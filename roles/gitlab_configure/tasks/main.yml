@@ -124,17 +124,17 @@
     state: started
     scope: user
 
-# The first start creates the database, and a new version migrates it.
-- name: Wait until GitLab answers
-  ansible.builtin.command: podman healthcheck run gitlab
-  register: gitlab_health
-  until: gitlab_health.rc == 0
+# The first start creates the database, and a new version migrates it. The health check of the image already passes before that.
+- name: Wait until GitLab and its database are ready
+  ansible.builtin.command: podman exec gitlab curl --fail --silent --max-time 10 http://localhost/-/readiness?all=1
+  register: gitlab_readiness
+  until: gitlab_readiness.rc == 0
   retries: 80
   delay: 15
   changed_when: false
 
 # These settings are in the database, not in gitlab.rb.
-- name: Let nobody create an account by themselves, and send no usage data
+- name: Let nobody create an account by themselves, and send nothing outside (usage data, avatars from Gravatar)
   ansible.builtin.command:
     argv:
       - podman
@@ -144,7 +144,7 @@
       - runner
       - |
         settings = ApplicationSetting.current
-        settings.assign_attributes(signup_enabled: false, usage_ping_enabled: false, gitlab_product_usage_data_enabled: false, prometheus_metrics_enabled: false)
+        settings.assign_attributes(signup_enabled: false, gravatar_enabled: false, usage_ping_enabled: false, gitlab_product_usage_data_enabled: false, prometheus_metrics_enabled: false)
         puts "changed" if settings.changed?
         settings.save!
   register: gitlab_database_settings
