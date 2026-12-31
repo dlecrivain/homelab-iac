@@ -154,7 +154,7 @@ postgres_image: "docker.io/library/postgres:18@sha256:3a4264520e121176619f54ff86
 mariadb_image: "docker.io/library/mariadb:12.3.2@sha256:a02fe89cb597d4375812b2eac90cf9d0775d4686daa7f7cc750ebbcad7525bbc"
 
 # GitLab, which configure-gitlab.yml runs. An update may not skip the versions x.2, x.5, x.8 and x.11.
-gitlab_version: "19.7.0-ce.0"
+gitlab_version: "19.7.0"
 
 # The audit logs of a host that runs rootless containers (tasks/audit_container_runtime.yml): the oldest are deleted after this
 # many days, and earlier when the volume of /var/log/audit is fuller than this percentage. auditd itself never deletes one.
@@ -219,6 +219,7 @@ kubernetes_capacity_margin_pct: 5
 
 # The Docker Hub (docker_repo) or ghcr.io (ghcr_repo) images that check-image-updates.yml watches on a VM. An entry has name,
 # docker_repo or ghcr_repo, version_var (the variable it bumps), container_name, and host (whose live container tells it whether a
-# bump has been applied yet). Empty since the containers of the VMs moved to the cluster, where Renovate follows the tags.
-# Semaphore has its own bump playbook.
-image_update_watch_list: []
+# bump has been applied yet). The containers of the cluster are not in it, Renovate follows their tags.
+# Semaphore has its own bump playbook. tag_suffix is what the tags of an image carry after the version.
+image_update_watch_list:
+  - {name: GitLab, docker_repo: gitlab/gitlab-ce, tag_suffix: -ce.0, version_var: gitlab_version, container_name: gitlab, host: gitlab101}

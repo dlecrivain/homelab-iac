@@ -366,7 +366,7 @@ The chime of the Aqara Video Doorbell G4 (the indoor unit, "Doorbell Repeater", 
 - **Accounts**: nobody can create one by themselves. The first start writes the password of `root` to `config/initial_root_password` in `gitlab_root`, a file that GitLab deletes after a day.
 - **Memory**: `gitlab.rb.j2` holds the settings GitLab documents for a few users on little memory, which fit a VM of 4 GB. The registry, Pages and the built-in monitoring are not used.
 - **Data**: everything is in `gitlab_root`, on `gitlab_lv`, which `lvm_grow` brings to `gitlab_data_size_gb` on a disk that `vzdump` keeps. `config/gitlab-secrets.json` decrypts what the database holds, so the two are only of use together.
-- **Updates**: `gitlab_version` in `group_vars/all.yml`, applied by running the playbook again. An update may not skip the versions x.2, x.5, x.8 and x.11, where GitLab migrates its data.
+- **Updates**: `check-image-updates.yml` raises `gitlab_version` in `group_vars/all.yml` within the same major version, and the playbook, scheduled every Friday after the backup of Thursday, applies it. A new major version is only reported. An update may not skip the versions x.2, x.5, x.8 and x.11, where GitLab migrates its data, which a weekly run respects.
 
 ### Home Assistant
 

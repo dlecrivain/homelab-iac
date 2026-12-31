@@ -1,7 +1,7 @@
 ---
 # One rootless container with everything GitLab needs in it: web server, Git over SSH, Postgres, Redis. Traefik publishes it under
 # gitlab_hostname, with TLS. Git over SSH does not go through Traefik, so clone addresses name the VM itself (gitlab_ssh_host).
-gitlab_image: "docker.io/gitlab/gitlab-ce:{{ gitlab_version }}"
+gitlab_image: "docker.io/gitlab/gitlab-ce:{{ gitlab_version }}-ce.0"
 gitlab_hostname: gitlab.lecrivaindaniel.fr
 gitlab_ssh_host: "{{ ansible_host }}"
 gitlab_http_port: 8080

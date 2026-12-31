@@ -42,13 +42,19 @@
         label: "{{ item.item.name }}"
 
     # One shape for both registries: the entry from the watch list, and its tags as Docker Hub lists them
-    # (ghcr.io has no push date, so those tags carry an empty one).
+    # (ghcr.io has no push date, so those tags carry an empty one). An image whose versions end in a suffix (tag_suffix) keeps the
+    # tags that have it, without it.
     - name: Put the tags of every registry in one shape
       ansible.builtin.set_fact:
         image_update_tag_lists: >-
           {%- set lists = [] -%}
           {%- for r in image_update_tags_hub.results -%}
-          {%- set _ = lists.append({'item': r.item, 'json': r.json}) -%}
+          {%- set suffix = r.item.tag_suffix | default('') -%}
+          {%- set tags = [] -%}
+          {%- for t in r.json.results if t.name.endswith(suffix) -%}
+          {%- set _ = tags.append({'name': t.name | regex_replace(suffix | regex_escape ~ '$', ''), 'tag_last_pushed': t.tag_last_pushed | default('')}) -%}
+          {%- endfor -%}
+          {%- set _ = lists.append({'item': r.item, 'json': {'results': tags}}) -%}
           {%- endfor -%}
           {%- for r in image_update_tags_ghcr.results -%}
           {%- set tags = [] -%}
@@ -78,6 +84,7 @@
               'version_var': item.item.version_var,
               'container_name': item.item.container_name,
               'host': item.item.host,
+              'tag_suffix': item.item.tag_suffix | default(''),
               'current_version': current_version,
               'same_major_target': same_major_target,
               'same_major_target_pushed_at': (item.json.results | selectattr('name', 'equalto', same_major_target) | map(attribute='tag_last_pushed') | first | default('')),
@@ -136,8 +143,10 @@
     # Kept per-host - a later play aggregates every host's dict on localhost in one pass, since
     # multiple hosts writing the same delegated fact here would race and clobber each other.
     - name: Save this host's own live tags as a local fact, keyed by name
+      vars:
+        image_update_live_suffixes: "({{ image_update_live_tags.results | map(attribute='item') | map(attribute='tag_suffix') | map('regex_escape') | unique | join('|') }})$"
       ansible.builtin.set_fact:
-        image_update_live_versions: "{{ dict(image_update_live_tags.results | map(attribute='item') | map(attribute='name') | zip(image_update_live_tags.results | map(attribute='stdout') | map('regex_replace', '^.*:', ''))) }}"
+        image_update_live_versions: "{{ dict(image_update_live_tags.results | map(attribute='item') | map(attribute='name') | zip(image_update_live_tags.results | map(attribute='stdout') | map('regex_replace', '^.*:', '') | map('regex_replace', image_update_live_suffixes, ''))) }}"
 
 - name: Aggregate the live-tag check results onto localhost
   hosts: localhost
