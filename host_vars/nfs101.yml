@@ -206,6 +206,13 @@ pcloud_backup_jobs:
     mode: copy
     source: /srv/backups/adguard
     dest: "pcloud:Backups/AdGuard"
+  # The KeePass files that the workstation of the operator sends, one per copy and encrypted. The key file they also need to open is on
+  # no host and never goes to the cloud storage, so they cannot be read from there.
+  - name: KeePass file
+    mode: copy
+    source: /home/deploy/keepass
+    dest: "pcloud:Backups/KeePass"
+    extra_args: "--min-age 10m"
   # A mirror of the last snapshot: the blocks of the database never change once written, so only the new ones are sent.
   - name: Prometheus snapshot
     mode: sync

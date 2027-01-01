@@ -55,7 +55,7 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
 | Playbook | Purpose |
 |---|---|
 | `vm-backups.yml` | `vzdump` (zstd) of every VM, three at a time: each VM is migrated to `vm_backup_node` if it is not already there, backed up to `Stockage_SSD`, uploaded to pCloud, then migrated straight back. A final rebalance only runs if a migrate-back failed and left something stranded. |
-| `pcloud-backups.yml` | `rclone` backups to pCloud. With `pcloud_backup_source` passed as an extra var it runs that one job, otherwise the host (`nfs101`, or `pcloud_backup_host`) runs the jobs of its own `pcloud_backup_jobs` in parallel: the doorbell's files, the Immich library and the archives of the configurations, which it reads where they are. See [Backups](#backups-1). |
+| `pcloud-backups.yml` | `rclone` backups to pCloud. With `pcloud_backup_source` passed as an extra var it runs that one job, otherwise the host (`nfs101`, or `pcloud_backup_host`) runs the jobs of its own `pcloud_backup_jobs` in parallel: the doorbell's files, the Immich library, the encrypted KeePass files and the archives of the configurations, which it reads where they are. See [Backups](#backups-1). |
 
 ### Provisioning
 
