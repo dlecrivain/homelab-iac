@@ -144,6 +144,7 @@ smb_listen_address: 192.168.1.123
 smb_netbios_name: SMB101
 smb_service_name: smb101
 openscap_waived_rules:
+  service_nfs_disabled: The host serves the shares of the Kubernetes cluster over NFS.
   package_samba_removed: The host serves the SMB share the Aqara doorbell writes its clips to.
   service_avahi-daemon_disabled: Avahi announces the share to the doorbell devices, the only addresses mDNS is open to.
 
