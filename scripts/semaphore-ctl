@@ -6,7 +6,7 @@
 #   semaphore-ctl run <template-id> [--var name=value]... [--args '<json array>'] [--why '<text>']
 #   semaphore-ctl status <task-id>
 #   semaphore-ctl wait <task-id> [timeout-seconds]
-#   semaphore-ctl log <task-id> [--errors | --tail N]
+#   semaphore-ctl log <task-id> [--errors | --report | --tail N]
 #   semaphore-ctl schedules
 #   semaphore-ctl copy-template <source-id> <name> <playbook> [--dry-run]
 #   semaphore-ctl add-schedule <template-id> '<cron>' <name> [--dry-run]
@@ -144,6 +144,7 @@ cmd_log() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --errors) mode=errors; shift ;;
+      --report) mode=report; shift ;;
       --tail)   mode=tail; n=${2:?}; shift 2 ;;
       *) die "unknown option $1" ;;
     esac
@@ -162,6 +163,15 @@ elif mode == "errors":
     recap = [i for i, l in enumerate(lines) if "PLAY RECAP" in l]
     if recap: keep.update(range(recap[-1], len(lines)))
     lines = [lines[i] for i in sorted(keep)] or ["(no error lines found)"]
+elif mode == "report":
+    # The list that the send_report role prints before it mails the report: one JSON string per line.
+    report, inside = [], False
+    for l in lines:
+        if re.match(r"(TASK|PLAY|RUNNING HANDLER) ", l):
+            inside = "Print the report in the task log" in l
+        elif inside and re.match(r"\s+\".*\",?$", l):
+            report.append(json.loads(l.strip().rstrip(",")))
+    lines = report or ["(no report in this log)"]
 print("\n".join(lines))
 '
 }
