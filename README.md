@@ -124,7 +124,7 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
   - **Assistant**: `claude_assistant`, `claude_readonly_access` (the read-only account on the VMs).
   - **Monitoring**: `node_exporter_install`, `smartctl_exporter_install`, `prometheus_target`.
   - **Compliance**: `openscap_scan`.
-  - **Reporting**: `send_report` (shared HTML mail skeleton), `capture_start_time`, `capture_host_list`.
+  - **Reporting**: `send_report` (shared HTML mail skeleton, which also prints the report as text in the task log), `capture_start_time`, `capture_host_list`.
 
 ## How it works
 

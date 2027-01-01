@@ -9,6 +9,22 @@
     report_duration_display: "{{ (report_duration_seconds | int // 3600) }}h {{ ((report_duration_seconds | int % 3600) // 60) }}m {{ (report_duration_seconds | int % 60) }}s"
   when: run_start_epoch is defined
 
+# The next task hides everything it is given, because that includes the SMTP password, so without this one the report would exist
+# only in the mailbox. It comes first so that a refused login does not lose the report. `semaphore-ctl log <task> --report` finds
+# it by the name of this task.
+- name: Print the report in the task log
+  ansible.builtin.debug:
+    msg: "{{ [report_subject] + report_lines }}"
+  vars:
+    report_lines: >-
+      {{
+        (report_body
+         | regex_replace('\s+', ' ')
+         | regex_replace('</t[dh]> ?<t[dh][^>]*>', ' | ')
+         | regex_replace('</(tr|h[1-6]|p|li|div|pre|table)>|<br ?/?>', '\n')).splitlines()
+        | map('striptags') | map('trim') | reject('equalto', '') | list
+      }}
+
 # A failure reading "No Suitable authentication method was found" means the credentials were
 # rejected, not that the server lacks an auth method: Gmail closes the connection on a bad App
 # Password rather than returning 535, and this module reports any SMTP error that way. Each
