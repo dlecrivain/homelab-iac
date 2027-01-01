@@ -25,22 +25,17 @@
         | map('striptags') | map('trim') | reject('equalto', '') | list
       }}
 
-# A failure reading "No Suitable authentication method was found" can mean that the credentials were
-# rejected: some servers close the connection on a bad password rather than returning 535, and this
-# module reports any SMTP error that way. Each Semaphore instance has its own Variable Group, so
-# check the one that failed.
+# community.general.mail encrypts the connection but does not check the certificate of the server, so the mail is sent by a script
+# of this role. It runs on the controller, whatever the host of the play.
 - name: Build and send the HTML report email
-  community.general.mail:
-    host: "{{ smtp_host }}"
-    port: "{{ smtp_port }}"
-    username: "{{ smtp_user }}"
-    password: "{{ smtp_password }}"
-    to: "{{ notify_email_to }}"
-    from: "{{ smtp_user }}"
-    secure: starttls
-    subtype: html
-    subject: "{{ report_subject }}"
-    body: |
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - "{{ lookup('ansible.builtin.file', 'send_mail.py') }}"
+    stdin: "{{ {'host': smtp_host, 'port': smtp_port, 'user': smtp_user, 'password': smtp_password, 'to': notify_email_to, 'subject': report_subject, 'body': report_html} | to_json }}"
+  vars:
+    report_html: |
       <html>
       <head>
       <style>
@@ -65,4 +60,16 @@
       {{ report_body }}
       </body>
       </html>
+  register: report_mail
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  become: false
   no_log: true
+
+# In a task of its own, since the one above hides everything. Each Semaphore instance has its own Variable Group: when a login is
+# refused, check the one that ran this.
+- name: Stop when the mail could not be sent
+  ansible.builtin.fail:
+    msg: "The report could not be mailed: {{ report_mail.stderr | default(report_mail.msg, true) | default('no message', true) }}"
+  when: report_mail.rc | default(1) != 0

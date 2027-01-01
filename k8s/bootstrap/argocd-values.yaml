@@ -43,7 +43,7 @@ notifications:
   notifiers:
     service.email: |
       host: ssl0.ovh.net
-      port: 587
+      port: 465
       username: $email-username
       password: $email-password
       from: $email-username
