@@ -232,7 +232,7 @@ The rebalance builds one plan that is complete: a VM is moved only if that narro
 
 ### Backups
 
-**VM backups.** `vm-backups.yml` migrates each VM to `vm_backup_node` (`pve1`, the only node with the `Stockage_SSD` storage) if it is not there, runs `vzdump` in snapshot mode with zstd, keeps `vm_backup_local_retention` archives locally, uploads the archive to `vm_backup_pcloud_base_path/<vm>` and keeps `vm_backup_pcloud_retention` copies there, then migrates the VM back. The new archive is uploaded before the previous copy is removed when it fits in pCloud's free space with `vm_backup_pcloud_free_margin_gib` to spare, so a failed upload never leaves the VM without an off-site backup. When the quota is too tight, the previous copy is removed first to make room.
+**VM backups.** `vm-backups.yml` migrates each VM to `vm_backup_node` (`pve1`, the only node with the `Stockage_SSD` storage) if it is not there, runs `vzdump` in snapshot mode with zstd, keeps `vm_backup_local_retention` archives locally, uploads the archive to `vm_backup_pcloud_base_path/<vm>` and keeps `vm_backup_pcloud_retention` copies there, then migrates the VM back. The new archive is uploaded before the previous copy is removed when it fits in pCloud's free space with `vm_backup_pcloud_free_margin_gib` to spare, so a failed upload never leaves the VM without an off-site backup. When the quota is too tight, the previous copy is removed first to make room. The archive is encrypted on `pve1` before it is sent, see [Encrypted backups](#encrypted-backups), and the copy is checked against the local archive before the previous one is removed.
 
 **pCloud copies.** `pcloud-backups.yml` has two modes, selected by whether `pcloud_backup_source` is passed as an extra var:
 
@@ -240,6 +240,20 @@ The rebalance builds one plan that is complete: a VM is moved only if that narro
 - **All jobs**: with no extra vars, the jobs in the host's `pcloud_backup_jobs` (its `host_vars`) run in parallel, each launched with `async` and `poll: 0` and then awaited with `async_status`, so one failure does not stop the others. This mode launches `rclone` directly, because `async` applies to a single module task and not to `include_role`.
 
 A host can also list `pcloud_backup_mounts` (an NFS `src` and a mount `path`): each one is mounted read-only before the jobs run, so `rclone` reads it as an ordinary folder. A share that cannot be mounted stops the play, and a host that is down at boot does not hold up the one that mounts it (`nofail`).
+
+#### Encrypted backups
+
+The archives of the VMs and of the configurations hold keys and passwords, so they are encrypted on the host that sends them, by the `crypt` remote of `rclone`. What goes to `pcloud-crypt:` is stored under `pcloud:Backups/Encrypted`, with readable names and `.bin` at their end. The photos, the music and the files of the doorbell are copied as they are, so that the applications of pCloud open them. The KeePass files are encrypted by themselves, and stay readable without the password below.
+
+- **Password.** `scripts/create-backup-encryption`, run on a workstation, makes it, shows it once, asks for it back from where it was saved, and adds the remote to `pve1` and `nfs101`. It is in the KeePass file and on paper. Without it nobody can read the backups, so check the saved one with `--check` from time to time.
+- **Check.** An encrypted remote has no checksum to compare during a copy, so `rclone cryptcheck` runs after it: it encrypts the local file again in the same way and compares the result with the checksum of pCloud.
+- **Restore on `pve1`.** `rclone copy pcloud-crypt:VM/<vm>/<archive> "$(dirname "$(pvesm path Stockage_SSD:backup/<archive>)")"` puts the archive back with the local ones, and Proxmox restores it from there (`qmrestore Stockage_SSD:backup/<archive> <vmid>`). The names are given without `.bin`, which `rclone` adds and removes.
+- **Restore when the hosts are lost.** On any computer with `rclone`: `rclone config` to add the `pcloud` remote in a browser, then the command below, which waits for the password on its first line, and a copy from `pcloud-crypt:` as above. The settings must be the same as here.
+
+  ```sh
+  rclone config create pcloud-crypt crypt remote=pcloud:Backups/Encrypted filename_encryption=off \
+    directory_name_encryption=false password="$(rclone obscure -)" --no-obscure
+  ```
 
 ### Provisioning a Semaphore on a VM
 
@@ -320,7 +334,7 @@ AdGuard Home, the DNS server and filter of the devices of the LAN, runs on the K
 - **Files.** The `adguard` share of `nfs101` holds `conf` (the configuration, with the filters, the rules and the account of the interface) and `work` (the query log of 90 days, the statistics and the downloaded filters). One replica, replaced as a whole on an update, so an update cuts the DNS for a few seconds and the loss of a node for a minute or two.
 - **Upstreams.** They are in `conf/AdGuardHome.yaml`, not in this repository, and AdGuard reads them only when it starts: two DNS-over-HTTPS resolvers of different providers, Cloudflare and Google, written as addresses (`https://1.1.1.1/dns-query`, `https://8.8.8.8/dns-query`) so that no name has to be resolved to reach them, in `load_balance` mode, which tries the other one when one fails. Their plain resolvers are the bootstrap, and the Freebox (`192.168.1.254`) is the fallback when both fail. A resolver that answers `REFUSED` to the address of the lab counts as an answer and is passed on to the devices, so only providers that answer it belong in the list: check a new one with the probe module `dns_lan` of blackbox-exporter (`probe_success` 1) before adding it. Quad9, the default of AdGuard before 1.0, stopped serving France on 24 November 2026 and does not belong in it. To change them, write the file on `nfs101` while keeping its owner and mode, then delete the pod. AdGuard rewrites the file when its interface saves a change, and when a new version migrates its schema: such a version is not undone by a revert alone, the configuration of before comes back from the nightly archive.
 - **Interface.** Behind Traefik at `adguard.lecrivaindaniel.fr`, like every application.
-- **Copies.** `nfs101` packs `conf` every night into a dated archive kept 14 days (`config_archives`), and copies the archives to the cloud storage (`Backups/AdGuard`). The query log is not copied.
+- **Copies.** `nfs101` packs `conf` every night into a dated archive kept 14 days (`config_archives`), and copies the archives, encrypted, to the cloud storage (`pcloud-crypt:AdGuard`, see [Encrypted backups](#encrypted-backups)). The query log is not copied.
 - **Monitoring.** The probe `dns_lan` of blackbox-exporter asks `192.168.1.114` for the address of `lecrivaindaniel.fr` every minute, and `EndpointDown` mails after five minutes without an answer. The cache of AdGuard (optimistic, up to 12 hours) can still answer that probe while its upstreams fail, so the same job also asks the two upstream resolvers on their own (`cloudflare-dns`, `google-dns`): one that stops answering is mailed before the other one has to carry the whole LAN.
 
 ### Semaphore of the cluster
@@ -379,7 +393,7 @@ Home Assistant Container and the Matter Server (the matter.js server that the Ho
 - **Images.** The tags are in the manifest and the new ones that Renovate proposes are merged at night, like for the other applications; Argo CD mails when one is in place, and the Postgres of Home Assistant is dumped every night at 03:30 on `nfs101`, so a monthly release that breaks an integration is undone with a `git revert`. The Matter fabric is the one of the add-on (vendor 0x134B, fabric 2): the server names its folder after them, so `VENDOR_ID` and `FABRIC_ID` must stay as they are.
 - **Thread and Matter routes** arrive in router advertisements, so the workers set `accept_ra_rt_info_max_plen` to 64 (a `SysctlConfig` document, with the other settings of the nodes).
 - **Reverse proxy.** Traefik publishes it as `homeassistant.lecrivaindaniel.fr`. Home Assistant answers HTTP 400 to every proxied request until `use_x_forwarded_for` and `trusted_proxies` are set, and since 2026.10 it keeps its HTTP settings in `.storage/http` and ignores `http:` in `configuration.yaml`, so they belong to the instance's own state: they trust the six nodes, since Traefik reaches the pod from the address of its own node, and the pod network.
-- **Backup.** Each night `pcloud-backups.yml`, run on `nfs101`, packs the configuration and the Matter data into `/srv/backups/homeassistant/homeassistant-DATE.tar.gz` (14 days, without the internal backups, the caches, the logs and the history), then copies it to `pcloud:Backups/HomeAssistant`. The history is dumped by the Postgres of `nfs101` itself every night. The archives hold the credentials of the integrations: the folder is closed to everyone but root on `smb101`.
+- **Backup.** Each night `pcloud-backups.yml`, run on `nfs101`, packs the configuration and the Matter data into `/srv/backups/homeassistant/homeassistant-DATE.tar.gz` (14 days, without the internal backups, the caches, the logs and the history), then copies it, encrypted, to `pcloud-crypt:HomeAssistant` (see [Encrypted backups](#encrypted-backups)). The history is dumped by the Postgres of `nfs101` itself every night. The archives hold the credentials of the integrations: the folder is closed to everyone but root on `smb101`.
 
 ### Kubernetes test cluster (Talos)
 
@@ -487,7 +501,7 @@ The API token is read from a file that must not be readable by anyone else (`~/.
   - Python packages: `pip install -r requirements.txt`
 - A Proxmox API token with enough privileges to list VMs, create and delete snapshots, and migrate VMs.
 - SSH access to all target hosts and to the Proxmox nodes, using a key stored in Semaphore's Key Store (never committed to this repository).
-- `rclone` with a `pcloud:` remote on `pve1` (for `vm-backups.yml`) and on `nfs101` (for `pcloud-backups.yml` and `sync-paperless.yml`, which install the package: the doorbell's files, the Immich library and the documents). The remote holds a pCloud token, so its `rclone.conf` is copied by hand to `/root/.config/rclone/` (mode 0600) on each of them and never stored here.
+- `rclone` with a `pcloud:` remote on `pve1` (for `vm-backups.yml`) and on `nfs101` (for `pcloud-backups.yml` and `sync-paperless.yml`, which install the package: the doorbell's files, the Immich library and the documents). The remote holds a pCloud token, so its `rclone.conf` is copied by hand to `/root/.config/rclone/` (mode 0600) on each of them and never stored here. `scripts/create-backup-encryption` then adds the `pcloud-crypt:` remote to both, see [Encrypted backups](#encrypted-backups).
 - For `sync-paperless.yml`, on `nfs101`: the API token of a Paperless user without administrator or delete rights, in `/root/.config/paperless/token` (mode 0600). It is placed by hand and never stored here.
 
 ## Secrets

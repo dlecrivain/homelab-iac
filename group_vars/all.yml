@@ -44,7 +44,8 @@ vm_backup_pcloud_retention: 1
 # Free space that must remain on pCloud, beyond the archive itself, for it to be uploaded before the
 # previous copy is removed.
 vm_backup_pcloud_free_margin_gib: 5
-vm_backup_pcloud_base_path: "pcloud:Backups/VM"
+# pcloud-crypt is the rclone remote that encrypts on the host before sending (scripts/create-backup-encryption).
+vm_backup_pcloud_base_path: "pcloud-crypt:VM"
 
 # Direct 10G mesh links, keyed by the node pair sorted alphabetically and joined with "-". Each
 # pair is its own point-to-point /31 on its own cable, so the migration network depends on which

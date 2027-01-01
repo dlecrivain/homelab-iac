@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Creates the password that encrypts the backups before they go to pCloud, and gives it to the hosts that send them.
+
+    create-backup-encryption           create the password, and the rclone remote that uses it, on both hosts
+    create-backup-encryption --check   ask the password and say whether it is the one the hosts use
+
+The password is made on this computer and shown once. It goes to the hosts only after it was typed again from where it was saved:
+without it, the encrypted backups cannot be read by anyone, and the copy in the configuration of the hosts disappears with them.
+
+The remote is called pcloud-crypt. It encrypts what it writes under pcloud:Backups/Encrypted and leaves the names readable. An
+existing one is never replaced, since the backups already made need its password.
+"""
+import getpass
+import json
+import os
+import secrets
+import subprocess
+import sys
+
+SSH = os.environ.get("SSH_BIN", "ssh")
+HOSTS = {"pve1": ("root@192.168.1.101", ""), "nfs101": ("deploy@192.168.1.123", "sudo -n ")}
+REMOTE = "pcloud-crypt"
+SECTION = {"type": "crypt", "remote": "pcloud:Backups/Encrypted", "filename_encryption": "off", "directory_name_encryption": "false"}
+
+# Runs on a host, as root. The password comes on its standard input, so that it is on no command line.
+ON_HOST = r'''
+import configparser, json, os, subprocess, sys, tempfile
+action, name, section = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+def rclone(*arguments, given=""):
+    return subprocess.run(["rclone", *arguments], input=given, capture_output=True, text=True, check=True).stdout
+path = rclone("config", "file").strip().splitlines()[-1]
+config = configparser.RawConfigParser()
+config.optionxform = str
+config.read(path)
+if action == "state":
+    print("no pcloud" if "pcloud" not in config else "ready" if name in config else "missing")
+elif action == "add":
+    password = sys.stdin.readline().strip()
+    if name in config or not password:
+        sys.exit("the remote exists already, or no password came")
+    lines = ["", "[%s]" % name] + ["%s = %s" % pair for pair in section.items()] + ["password = " + rclone("obscure", "-", given=password + "\n").strip(), ""]
+    with open(path) as f:
+        text = f.read().rstrip("\n") + "\n" + "\n".join(lines)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path))
+    with os.fdopen(handle, "w") as f:
+        f.write(text)
+    os.replace(temporary, path)
+elif action == "compare":
+    print("same" if rclone("reveal", config[name]["password"]).rstrip("\n") == sys.stdin.readline().strip() else "other")
+'''
+
+
+def on(host, command, given=""):
+    address, prefix = HOSTS[host]
+    result = subprocess.run([SSH, "-o", "ConnectTimeout=10", address, prefix + command], input=given, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit("%s: %s" % (host, (result.stderr.strip().splitlines() or ["no answer"])[-1]))
+    return result.stdout
+
+
+def quoted(text):
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def python(host, action, given=""):
+    return on(host, " ".join(["python3 -I -c", quoted(ON_HOST), action, REMOTE, quoted(json.dumps(SECTION))]), given).strip()
+
+
+def typed(question):
+    return getpass.getpass(question).strip().lower()
+
+
+def create():
+    password = "-".join("".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(5)) for _ in range(6))
+    while True:
+        print("\nThe password of the encrypted backups:\n\n    %s\n" % password)
+        print("Save it now in KeePassXC (a new entry in a group of your own) and on paper, with its dashes.\nWithout it the backups are lost.")
+        input("Press Enter when it is saved: the screen is then cleared. ")
+        print("\033[2J\033[3J\033[H", end="", flush=True)
+        if typed("Copy it back from KeePassXC (nothing is shown): ") == password:
+            return password
+        print("This is not the same. Here it is again.")
+
+
+def verify():
+    """One host writes, the other reads it back, and what pCloud holds must not be the text."""
+    name, text = "check-%s.txt" % secrets.token_hex(4), "readable only with the password " + secrets.token_hex(8)
+    on("pve1", "rclone mkdir %s:" % REMOTE)
+    on("pve1", "rclone rcat %s:%s" % (REMOTE, name), text)
+    try:
+        if on("nfs101", "rclone cat %s:%s" % (REMOTE, name)) != text:
+            sys.exit("nfs101 does not read what pve1 writes: the two do not have the same password")
+        # An encrypted file starts with this word.
+        if "RCLONE" not in on("pve1", "rclone cat %s/%s.bin | head -c 6" % (SECTION["remote"], name)):
+            sys.exit("what is on pCloud is not encrypted")
+    finally:
+        on("pve1", "rclone deletefile %s:%s" % (REMOTE, name))
+    print("Checked: pve1 writes, nfs101 reads it back, and pCloud holds only the encrypted form.")
+
+
+def main(arguments):
+    if arguments not in ([], ["--check"]):
+        sys.exit(__doc__)
+    states = {host: python(host, "state") for host in HOSTS}
+    for host, state in states.items():
+        if state == "no pcloud":
+            sys.exit("%s has no pcloud remote, see the README" % host)
+    ready = [host for host, state in states.items() if state == "ready"]
+    if arguments:
+        if len(ready) < len(HOSTS):
+            sys.exit("the remote is not on every host yet, run this without --check first")
+        password = typed("Password of the encrypted backups: ")
+        answers = {host: python(host, "compare", password + "\n") for host in HOSTS}
+        for host, answer in answers.items():
+            print("%s: %s" % (host, "this is the password" if answer == "same" else "this is NOT the password"))
+        sys.exit(set(answers.values()) != {"same"})
+    if ready and len(ready) < len(HOSTS):
+        password = typed("%s has the remote already. Its password, from KeePassXC: " % ready[0])
+        if python(ready[0], "compare", password + "\n") != "same":
+            sys.exit("this is not the password that %s uses, nothing was changed" % ready[0])
+    elif not ready:
+        password = create()
+    for host in HOSTS:
+        if host not in ready:
+            python(host, "add", password + "\n")
+            print("%s: the remote %s is added" % (host, REMOTE))
+    verify()
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\ninterrupted")

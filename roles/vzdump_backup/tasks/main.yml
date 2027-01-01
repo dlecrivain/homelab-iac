@@ -1,4 +1,18 @@
 ---
+- name: List the rclone remotes
+  ansible.builtin.command: rclone listremotes
+  register: vzdump_remotes
+  changed_when: false
+  delegate_to: "{{ vm_backup_node }}"
+  remote_user: "{{ proxmox_ssh_user }}"
+  vars:
+    ansible_python_interpreter: "{{ proxmox_python_interpreter }}"
+
+- name: Fail clearly if the remote of the backups is missing
+  ansible.builtin.fail:
+    msg: "No {{ vm_backup_pcloud_base_path.split(':')[0] }}: remote in root's rclone configuration on {{ vm_backup_node }} - see \"Encrypted backups\" in the README"
+  when: vm_backup_pcloud_base_path.split(':')[0] ~ ':' not in vzdump_remotes.stdout_lines
+
 - name: Start the vzdump backup
   ansible.builtin.command: >
     vzdump {{ vzdump_vmid }}
@@ -137,7 +151,21 @@
   vars:
     ansible_python_interpreter: "{{ proxmox_python_interpreter }}"
 
-# Only reached if the upload above succeeded. A no-op when the old copies were already removed.
+# An encrypted remote has no checksum to compare: this encrypts the local archive again the same way and compares the result with the
+# checksum that pCloud gives. It also fails when the remote does not encrypt. Nothing is pruned before.
+- name: Check the encrypted copy against the local archive
+  ansible.builtin.command: >
+    rclone cryptcheck {{ vzdump_path_result.stdout | trim | dirname }} {{ vm_backup_pcloud_base_path }}/{{ vzdump_vm_name }}
+    --include {{ vzdump_path_result.stdout | trim | basename }} --one-way
+  changed_when: false
+  register: vzdump_check
+  failed_when: vzdump_check.rc != 0 or ' 1 matching files' not in vzdump_check.stderr
+  delegate_to: "{{ vm_backup_node }}"
+  remote_user: "{{ proxmox_ssh_user }}"
+  vars:
+    ansible_python_interpreter: "{{ proxmox_python_interpreter }}"
+
+# Only reached if the upload and the check above succeeded. A no-op when the old copies were already removed.
 - name: "Prune pCloud backups beyond the {{ vm_backup_pcloud_retention }} to keep"
   ansible.builtin.command: >
     python3 /tmp/prune_pcloud_backups.py

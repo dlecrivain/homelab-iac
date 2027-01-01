@@ -38,15 +38,19 @@
         label: "{{ archive.name }}"
 
     # The remote holds a pCloud token, so it is copied by hand once and never stored in this repository.
-    - name: Check that the pCloud remote is configured
+    - name: List the rclone remotes
       ansible.builtin.command: rclone listremotes
       register: pcloud_remotes
       changed_when: false
 
-    - name: Fail clearly if the pCloud remote is missing
+    # pcloud, and the encrypted remote when a job writes to it.
+    - name: Fail clearly if a remote is missing
       ansible.builtin.fail:
-        msg: "No pcloud: remote in root's rclone configuration on {{ inventory_hostname }} - copy rclone.conf to /root/.config/rclone/ (mode 0600), see the README"
-      when: "'pcloud:' not in pcloud_remotes.stdout_lines"
+        msg: "No {{ pcloud_missing | join(' ') }} remote in root's rclone configuration on {{ inventory_hostname }} - see the README for rclone.conf and for \"Encrypted backups\""
+      vars:
+        pcloud_needed: "{{ ['pcloud:'] + (pcloud_backup_jobs | default([]) | map(attribute='dest') | map('regex_replace', ':.*$', ':') | list) }}"
+        pcloud_missing: "{{ pcloud_needed | unique | difference(pcloud_remotes.stdout_lines) }}"
+      when: pcloud_missing | length > 0
 
     # Single-job mode: pcloud_backup_source (and dest/mode/extra_args) passed as extra vars.
     - name: Run a single pCloud backup
@@ -103,3 +107,13 @@
       when:
         - pcloud_backup_source is not defined
         - pcloud_backup_failures | default('') | length > 0
+
+    # An encrypted remote has no checksum to compare during the copy: this encrypts the files again the same way and compares the result
+    # with the checksums that pCloud gives.
+    - name: Check the encrypted copies
+      ansible.builtin.command: "rclone cryptcheck {{ item.source }} {{ item.dest }} --one-way"
+      changed_when: false
+      loop: "{{ pcloud_backup_jobs | default([]) | selectattr('dest', 'match', 'pcloud-crypt:') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: pcloud_backup_source is not defined
