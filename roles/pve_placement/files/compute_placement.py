@@ -57,7 +57,13 @@ def get_vms_to_evacuate(node):
     return to_migrate, to_shutdown
 
 vms_to_move, vms_to_shutdown = get_vms_to_evacuate(source_node)
-vms_to_move.sort(key=lambda v: (-v.get('maxmem', 0), v['vmid']))
+# Allocated/nominal size, not actual bytes written - nvme_data is thin-provisioned, so a VM can
+# grow up to this over time even if it barely uses any space today. Falls back to maxdisk only
+# if the config yielded nothing, which would otherwise leave the check with no figure at all.
+vm_disks = {
+    vm['vmid']: get_vm_allocated_disk(source_node, vm['vmid']) or vm.get('maxdisk', 0)
+    for vm in vms_to_move
+}
 
 node_total_mem = {}
 node_used_mem = {}
@@ -79,17 +85,22 @@ warnings = []
 # A placement that would take a node past all of its memory is not a soft rule bent for a planned window: the host
 # would swap or kill a VM. It is reported separately and the evacuation stops before moving anything.
 blocked = []
-for vm in vms_to_move:
+
+def nodes_with_room(vm):
+    return [n for n in target_nodes if node_avail_disk[n] >= vm_disks[vm['vmid']]]
+
+while vms_to_move:
+    # The VM that the fewest nodes can still hold goes first, or smaller ones would take the only room it has. Between
+    # equals, the largest in memory goes first.
+    vm = min(vms_to_move, key=lambda v: (len(nodes_with_room(v)), -v.get('maxmem', 0), v['vmid']))
+    vms_to_move.remove(vm)
     vm_mem = vm.get('maxmem', 0)
     name = vm.get('name', f"vm-{vm['vmid']}")
-    # Allocated/nominal size, not actual bytes written - nvme_data is thin-provisioned, so a VM can
-    # grow up to this over time even if it barely uses any space today. Falls back to maxdisk only
-    # if the config yielded nothing, which would otherwise leave the check with no figure at all.
-    vm_disk = get_vm_allocated_disk(source_node, vm['vmid']) or vm.get('maxdisk', 0)
+    vm_disk = vm_disks[vm['vmid']]
 
     peers = PEERS.get(name, set())
     forbidden = {n for n in target_nodes if node_resident[n] & peers} | {planned[p] for p in peers if p in planned}
-    disk_fits_nodes = [n for n in target_nodes if node_avail_disk[n] >= vm_disk]
+    disk_fits_nodes = nodes_with_room(vm)
     # A migration with insufficient disk space fails outright, unlike memory overcommit, so the
     # disk is the one hard limit.
     if not disk_fits_nodes:
