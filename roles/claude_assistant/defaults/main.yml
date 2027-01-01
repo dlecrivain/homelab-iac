@@ -27,6 +27,9 @@ claude_assistant_semaphore_allowed_templates: []
 
 claude_assistant_semaphore_user: claude-semaphore
 
+# The Semaphore of the cluster, which the assistant only reads (semaphore-ctl --bck), with the token of an account that has the Guest role.
+claude_assistant_semaphore_bck_url: https://semaphore-bck.lecrivaindaniel.fr
+
 # The user that holds the key of the read-only account on the VMs (fleet-ro): the assistant can start the one script
 # that uses it, and cannot read the key.
 claude_fleet_user: claude-fleet
