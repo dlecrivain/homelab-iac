@@ -5,7 +5,8 @@
 # kubectl are renewed by hand or by talos-updates.yml, and are warned about at 90 days. The Let's Encrypt certificate is watched by
 # the alert CertificateExpiresSoon of Prometheus, which is not repeated here. The login of the assistant of claude101 is read in
 # the same way: it lasts about four weeks and its owner renews it in a browser, so it is warned about at 8 days, which a weekly
-# run cannot miss.
+# run cannot miss. So is the KeePass copy of the passwords, which its owner makes by hand: it is given 37 days and warned about
+# from the 30th.
 #
 # It runs on semaphore103, which reaches the nodes and holds the configurations of talosctl and of the account of the rebalance,
 # whose authorities are read from them. The Proxmox authority is read on pve1, which holds it for the whole cluster.
@@ -20,6 +21,9 @@
     certificate_watch_warn_authority_days: 90
     certificate_watch_warn_login_days: 8
     certificate_watch_login_file: /home/claude/.claude/.credentials.json
+    certificate_watch_keepass_folder: /home/deploy/keepass
+    certificate_watch_keepass_days: 37
+    certificate_watch_warn_keepass_days: 7
   tasks:
     # pem is a command that prints the certificate, which openssl then reads. A node that is stopped for its maintenance does not
     # answer, and it is reported like any certificate that cannot be read.
@@ -97,6 +101,21 @@
       changed_when: false
       failed_when: false
 
+    # The workstation sends a new file at each copy: the age of the last one is the age of the copy.
+    - name: Read when the KeePass copy gets too old
+      ansible.builtin.shell: |
+        set -o pipefail
+        last=$(find {{ certificate_watch_keepass_folder }} -name '*.kdbx' -printf '%T@\n' | sort -n | tail -n 1 | cut -d. -f1)
+        [ -n "$last" ] && ends=$((last + {{ certificate_watch_keepass_days }} * 86400)) && date -u -d "@$ends" '+%b %d %H:%M:%S %Y GMT' && echo "$ends"
+      args:
+        executable: /bin/bash
+      environment:
+        LC_ALL: C
+      delegate_to: nfs101
+      register: certificate_watch_read_keepass
+      changed_when: false
+      failed_when: false
+
     # One row per certificate, the ones that end first at the top. days is none when the certificate could not be read.
     - name: Work out the days that are left, and what to say about them
       ansible.builtin.set_fact:
@@ -106,7 +125,9 @@
               'stdout_lines': certificate_watch_read_pve.stdout_lines | default([])} -%}
           {%- set login = {'item': {'name': 'Login of claude101', 'what': 'login', 'warn_days': certificate_watch_warn_login_days},
               'stdout_lines': certificate_watch_read_login.stdout_lines | default([])} -%}
-          {%- for r in certificate_watch_read.results + [proxmox, login] -%}
+          {%- set keepass = {'item': {'name': 'KeePass copy', 'what': 'copy', 'warn_days': certificate_watch_warn_keepass_days},
+              'stdout_lines': certificate_watch_read_keepass.stdout_lines | default([])} -%}
+          {%- for r in certificate_watch_read.results + [proxmox, login, keepass] -%}
           {%- set lines = r.stdout_lines | default([]) -%}
           {%- set days = ((lines[1] | int - (now(fmt='%s') | int)) // 86400) if lines | length == 2 else none -%}
           {%- set status = 'PROBLEM' if (days is none or days < 0) else ('WARNING' if days < (r.item.warn_days | int) else 'OK') -%}
@@ -141,7 +162,7 @@
           A server certificate renews itself well before this: if one is listed, the renewal does not happen. An authority or a client
           configuration is renewed by hand (<code>docs/kubernetes.md</code>, "Certificates"). The login of claude101 is renewed in a
           browser: <code>ssh -t deploy@192.168.1.111 sudo -iu claude claude auth login</code>, after which its service starts again
-          by itself.</p>
+          by itself. The KeePass copy is made on the workstation: <code>python3 ~/src/nordpass-copy/nordpass-copy.py</code>.</p>
           <table>
             <tr><th>Certificate</th><th>Kind</th><th>Ends</th><th>Days left</th><th>Status</th></tr>
             {% for r in certificate_watch_rows %}
