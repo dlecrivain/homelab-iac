@@ -18,6 +18,7 @@
 #   semaphore-ctl rename-schedule <schedule-id> <name> [--dry-run]
 #   semaphore-ctl environments
 #   semaphore-ctl delete-env-secret <environment-id> <name> [--dry-run]
+#   semaphore-ctl set-env-secret <environment-id> <name> < value
 #
 # The API token is read from a file that nobody else may read, and is handed to curl through a
 # config descriptor so it never appears on a command line. Starting a task is limited to the
@@ -39,11 +40,12 @@ case "$(stat -c %a "$TOKEN_FILE")" in 400|600) ;; *) die "$TOKEN_FILE must be mo
 
 auth_header() { printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' < "$TOKEN_FILE")"; }
 
-# api METHOD PATH [JSON-BODY] - prints the response body, fails on a non-2xx status.
+# api METHOD PATH [JSON-BODY] - prints the response body, fails on a non-2xx status. The body can hold a secret, so it goes through a
+# descriptor like the token.
 api() {
   local out code
   if [ -n "${3:-}" ]; then
-    out=$(curl -sS -m 30 -X "$1" -H 'Content-Type: application/json' -d "$3" -w '\n%{http_code}' -K <(auth_header) "$SEMAPHORE_URL$2")
+    out=$(curl -sS -m 30 -X "$1" -H 'Content-Type: application/json' --data-binary @<(printf '%s' "$3") -w '\n%{http_code}' -K <(auth_header) "$SEMAPHORE_URL$2")
   else
     out=$(curl -sS -m 30 -X "$1" -w '\n%{http_code}' -K <(auth_header) "$SEMAPHORE_URL$2")
   fi
@@ -377,6 +379,30 @@ print(json.dumps({"id": e["id"], "name": e["name"], "project_id": e["project_id"
   echo "secret $name removed from environment $id"
 }
 
+# set-env-secret <environment-id> <name> - gives a new value, read from the standard input, to a secret that the variable group already
+# has. Nothing else of the group changes, and the value is neither shown nor put on a command line.
+cmd_set_env_secret() {
+  local id=${1:?environment id required} name=${2:?secret name required} value current body
+  [[ $id =~ ^[0-9]+$ ]] || die "environment id must be a number"
+  [[ $name =~ ^[A-Za-z0-9_]+$ ]] || die "secret name must be letters, digits and underscores"
+  [ -t 0 ] && die "the value is read from the standard input"
+  value=$(cat)
+  [ -n "$value" ] || die "the value is empty"
+  current=$(api GET "/api/project/$SEMAPHORE_PROJECT/environment/$id") || exit 1
+  body=$(printf '%s' "$value" | CURRENT=$current SECRET=$name python3 -c '
+import json, os, sys
+e = json.loads(os.environ["CURRENT"])
+match = [x for x in e.get("secrets") or [] if x["name"] == os.environ["SECRET"]]
+if len(match) != 1:
+    sys.exit("semaphore-ctl: no single secret named %s in environment %s" % (os.environ["SECRET"], e["id"]))
+x = match[0]
+print(json.dumps({"id": e["id"], "name": e["name"], "project_id": e["project_id"], "json": e.get("json") or "{}", "env": e.get("env") or "{}",
+                  "secrets": [{"id": x["id"], "name": x["name"], "type": x["type"], "operation": "update", "secret": sys.stdin.read()}]}))
+') || exit 1
+  api PUT "/api/project/$SEMAPHORE_PROJECT/environment/$id" "$body" > /dev/null
+  echo "secret $name of environment $id has a new value"
+}
+
 case "${1:-}" in
   templates) shift; cmd_templates "$@" ;;
   recent)    shift; cmd_recent "$@" ;;
@@ -395,5 +421,6 @@ case "${1:-}" in
   rename-schedule) shift; cmd_rename_schedule "$@" ;;
   environments) shift; cmd_environments "$@" ;;
   delete-env-secret) shift; cmd_delete_env_secret "$@" ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  set-env-secret) shift; cmd_set_env_secret "$@" ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
