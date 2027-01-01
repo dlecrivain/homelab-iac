@@ -19,3 +19,4 @@ waived_rules:
   ensure_redhat_gpgkey_installed: The rule looks for Red Hat's package signing key, and Rocky Linux packages are signed with the Rocky key.
   rsyslog_filecreatemode: rsyslog is not installed, journald is the only logger.
   accounts_password_set_max_life_existing: The deploy account has a password that never expires, because an expired password would stop its ssh key logins.
+  accounts_password_pam_pwquality_system_auth: The rule wants pam_pwquality as required. authselect writes it as requisite, which refuses a weak password just the same and is what the rule for password-auth wants.
