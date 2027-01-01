@@ -84,6 +84,9 @@
       include_role:
         name: apply_updates
 
+    - name: Keep the CIS settings that the updates may have undone
+      include_tasks: tasks/cis_upkeep.yml
+
     - name: Ensure podman and git are installed (dnf/yum)
       ansible.builtin.dnf:
         name:

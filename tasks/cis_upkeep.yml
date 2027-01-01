@@ -1,0 +1,31 @@
+---
+# Keeps on a host of the CIS template what its remediation, which runs once, does not keep by itself: a package update can undo a
+# setting, and a newer SCAP Security Guide can ask for more than the template was remediated with. The playbooks that update a VM
+# include it after the updates. lpkat101 runs Rocky Linux 9 and is not measured against the profile, so it is left alone.
+- name: Keep the CIS settings of the template
+  when:
+    - ansible_facts['distribution'] == 'Rocky'
+    - ansible_facts['distribution_major_version'] == '10'
+  become: true
+  block:
+    # The cronie package owns the directory with the mode 0755, and sets it again at each of its updates.
+    - name: Keep /etc/cron.d closed to everyone but root
+      ansible.builtin.file:
+        path: /etc/cron.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    # The rules of the template cover the ordinary users only. The audit configuration is immutable: the file is loaded at the
+    # next boot.
+    - name: Audit the changes that root makes to extended attributes
+      ansible.builtin.copy:
+        dest: /etc/audit/rules.d/perm_mod-root.rules
+        content: |
+          {% for arch in ['b32', 'b64'] %}
+          -a always,exit -F arch={{ arch }} -S setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr -F auid=0 -F key=perm_mod
+          {% endfor %}
+        owner: root
+        group: root
+        mode: '0600'

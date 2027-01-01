@@ -101,6 +101,9 @@
                 name: reboot_and_wait
               when: not (snapshot_already_exists | default(false))
 
+        - name: Keep the CIS settings that the updates may have undone
+          include_tasks: tasks/cis_upkeep.yml
+
         - name: Step 6 - Check services
           include_role:
             name: health_check
