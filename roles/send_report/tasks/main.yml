@@ -25,10 +25,10 @@
         | map('striptags') | map('trim') | reject('equalto', '') | list
       }}
 
-# A failure reading "No Suitable authentication method was found" means the credentials were
-# rejected, not that the server lacks an auth method: Gmail closes the connection on a bad App
-# Password rather than returning 535, and this module reports any SMTP error that way. Each
-# Semaphore instance has its own Variable Group, so check the one that failed.
+# A failure reading "No Suitable authentication method was found" can mean that the credentials were
+# rejected: some servers close the connection on a bad password rather than returning 535, and this
+# module reports any SMTP error that way. Each Semaphore instance has its own Variable Group, so
+# check the one that failed.
 - name: Build and send the HTML report email
   community.general.mail:
     host: "{{ smtp_host }}"

@@ -42,7 +42,7 @@ notifications:
     create: false
   notifiers:
     service.email: |
-      host: smtp.gmail.com
+      host: ssl0.ovh.net
       port: 587
       username: $email-username
       password: $email-password

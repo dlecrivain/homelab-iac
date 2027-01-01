@@ -4,7 +4,7 @@ lpkat_host: lpkat101
 katello_organization: "Production"
 ansible_ssh_common_args: '-o StrictHostKeyChecking=accept-new'
 proxmox_python_interpreter: /usr/bin/python3
-smtp_host: smtp.gmail.com
+smtp_host: ssl0.ovh.net
 smtp_port: 587
 smtp_user: "{{ lookup('env', 'SMTP_USER') }}"
 smtp_password: "{{ lookup('env', 'SMTP_PASSWORD') }}"
