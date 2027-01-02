@@ -91,8 +91,6 @@ The repository covers the maintenance cycle of a three-node Proxmox cluster and 
 
 | Playbook | Purpose |
 |---|---|
-| `cv-retention.yml` | Purges content view versions beyond `cv_retention_count` on its own. `katello-publish.yml` does the same right after publishing. |
-| `katello-repo-cleanup.yml` | Disables every enabled repository that Katello does not manage, fleet-wide. Both provisioning playbooks already do this for new hosts. |
 | `katello-repo-policy.yml` | Applies `katello_repo_policies` to the Katello repositories (download policy and architectures) and synchronizes them. `-e katello_repo_policy_check_only=true` only shows what each one has now. See [Katello download policy](#katello-download-policy). |
 | `katello-repo-sync.yml` | Synchronizes one Katello repository immediately (`-e katello_sync_repo` and `katello_sync_product`, default `EPEL 10` in `Rocky Linux 10`). |
 | `test-email.yml` | Sends one test email to check the SMTP credentials. |
@@ -511,7 +509,7 @@ No credentials are stored in this repository. The Proxmox API token is read with
 
 `SMTP_USER`, `SMTP_PASSWORD` and `NOTIFY_EMAIL_TO` follow the same pattern and are required by every playbook's `send_report` role. They are the login of a mailbox of `smtp_host` that only sends these mails, so that no personal account depends on it. Everything connects to port 465, where the connection is encrypted from its first byte, and checks the certificate of the server, rather than to port 587, where it starts in clear text. Each Semaphore instance holds its own Variable Group, and Alertmanager and Argo CD have the login in a Secret of the cluster: `scripts/set-mail-login <address>` asks for the password, tries it against the mail server and writes it to all of them. Then run `write-mail-settings.yml` for the services of the VMs.
 
-`katello_promote` and `cv-retention.yml` pass `KATELLO_HAMMER_USERNAME` and `KATELLO_HAMMER_PASSWORD` explicitly on every `hammer` command (`no_log: true`, since the password would otherwise appear in the command's arguments in Semaphore's task log) rather than relying on the credentials in `lpkat101`'s hammer configuration file. Rotating the Foreman admin password is an update of that variable, with nothing to change on `lpkat101`. `katello_register_host` reuses the same two variables.
+`katello_promote` and `katello_cv_retention` pass `KATELLO_HAMMER_USERNAME` and `KATELLO_HAMMER_PASSWORD` explicitly on every `hammer` command (`no_log: true`, since the password would otherwise appear in the command's arguments in Semaphore's task log) rather than relying on the credentials in `lpkat101`'s hammer configuration file. Rotating the Foreman admin password is an update of that variable, with nothing to change on `lpkat101`. `katello_register_host` reuses the same two variables.
 
 `PHPIPAM_API_USERNAME` and `PHPIPAM_API_PASSWORD` (the credentials for the `ansible` app's `User token` mode, see [Provisioning a new fleet VM](#provisioning-a-new-fleet-vm)) are read through `phpipam_api_username` and `phpipam_api_password`. `phpipam_next_ip` exchanges them for a session token once per run.
 
