@@ -1,0 +1,8 @@
+---
+- name: Configure FreeIPA
+  hosts: "{{ ipa_host | default('ipa101') }}"
+  gather_facts: false
+  tasks:
+    - name: Install and check the FreeIPA server
+      include_role:
+        name: ipa_configure

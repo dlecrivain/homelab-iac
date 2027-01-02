@@ -1,2 +1,21 @@
 ansible_host: 192.168.1.133 # static IP assigned via phpIPAM by provision-vm.yml
 ansible_user: deploy
+
+# The certificate authority is the last service to start, and the slowest one. The certificate of the server comes from it.
+health_check_url: https://192.168.1.133/ca/admin/ca/getStatus
+health_check_validate_certs: false
+health_check_retries: 20
+health_check_delay: 15
+
+node_exporter_extra_units:
+  - dirsrv@LAB-LECRIVAINDANIEL-FR
+  - krb5kdc
+  - named
+  - httpd
+  - pki-tomcatd@pki-tomcat
+
+openscap_waived_rules:
+  package_bind_removed: The host is the DNS server of the domain of the directory.
+  package_httpd_removed: The interface and the API of FreeIPA are served by Apache.
+  package_openldap-clients_removed: The tools of FreeIPA depend on the clients of OpenLDAP.
+  package_nfs-utils_removed: The client of FreeIPA depends on nfs-utils.

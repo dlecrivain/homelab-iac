@@ -1,0 +1,155 @@
+---
+- name: Install the packages
+  ansible.builtin.dnf:
+    name:
+      - ipa-server
+      - ipa-server-dns
+      - ipa-healthcheck
+      - bind-utils
+    state: present
+  become: true
+
+- name: Give the host its full name, which the directory knows it by
+  ansible.builtin.hostname:
+    name: "{{ ipa_fqdn }}"
+  become: true
+
+# The public DNS answers for every name under the domain of the homelab, with the address of Traefik.
+- name: Resolve that name without asking a DNS server
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^{{ ansible_host | regex_escape }}\s'
+    line: "{{ ansible_host }} {{ ipa_fqdn }} {{ inventory_hostname }}"
+  become: true
+
+- name: Create the directory of the passwords
+  ansible.builtin.file:
+    path: "{{ ipa_password_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  become: true
+
+- name: Generate the passwords once
+  ansible.builtin.shell: |
+    set -o pipefail
+    umask 077
+    openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-28 > "{{ ipa_password_dir }}/{{ item }}-password"
+  args:
+    executable: /bin/bash
+    creates: "{{ ipa_password_dir }}/{{ item }}-password"
+  loop:
+    - admin
+    - directory-manager
+  become: true
+
+# The installer writes this line last, so a run that was cut is not taken for an installation.
+- name: Read whether FreeIPA is installed
+  ansible.builtin.command: grep -qx "complete = True" /var/lib/ipa/sysrestore/sysrestore.state
+  register: ipa_installed
+  failed_when: false
+  changed_when: false
+  become: true
+
+# The umask of the template hides the files that the installer creates from the services that read them. --allow-zone-overlap: the
+# public DNS already answers for the domain, see above. --no-ntp: the template already keeps the time. --random-serial-numbers can only
+# be chosen here, and is what the authority needs to delete its expired certificates.
+- name: Install the server, with its DNS server and its certificate authority
+  ansible.builtin.shell: |
+    umask 022
+    ipa-server-install --unattended \
+      --domain="{{ ipa_domain }}" --realm="{{ ipa_realm }}" \
+      --hostname="{{ ipa_fqdn }}" --ip-address="{{ ansible_host }}" \
+      --admin-password="$(cat {{ ipa_password_dir }}/admin-password)" \
+      --ds-password="$(cat {{ ipa_password_dir }}/directory-manager-password)" \
+      --setup-dns --allow-zone-overlap --reverse-zone="{{ ipa_reverse_zone }}" \
+      {% for server in ipa_forwarders %}--forwarder="{{ server }}" {% endfor %}\
+      --random-serial-numbers --no-ntp
+  args:
+    executable: /bin/bash
+  become: true
+  when: ipa_installed.rc != 0
+  async: 1800
+  poll: 15
+
+- name: Read the profile of PAM
+  ansible.builtin.command: authselect current --raw
+  register: ipa_authselect
+  failed_when: false
+  changed_when: false
+  become: true
+
+- name: Put the profile of the template back
+  ansible.builtin.command: "authselect select {{ ipa_authselect_profile }} --force"
+  become: true
+  changed_when: true
+  when: ipa_authselect.stdout | trim != ipa_authselect_profile
+
+- name: Open the services of the directory to the local network
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ ipa_clients }}" service name="{{ item }}" accept'
+    permanent: true
+    immediate: true
+    state: enabled
+  become: true
+  loop:
+    - freeipa-4
+    - dns
+
+# It comes with the client of NFS, which the packages of FreeIPA install, and nothing uses it.
+- name: Keep the port mapper off
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  become: true
+  loop:
+    - rpcbind.socket
+    - rpcbind.service
+
+- name: Make sure the services start with the host
+  ansible.builtin.systemd:
+    name: ipa.service
+    state: started
+    enabled: true
+  become: true
+
+# The certificate authority then issues certificates over ACME too, at https://ipa-ca.<domain>/acme/directory, to whoever proves that
+# a name leads to them.
+- name: Read whether the certificate authority speaks ACME
+  ansible.builtin.command: ipa-acme-manage status
+  register: ipa_acme
+  changed_when: false
+  become: true
+
+- name: Have the certificate authority speak ACME
+  ansible.builtin.command: ipa-acme-manage enable
+  become: true
+  changed_when: true
+  when: "'ACME is enabled' not in ipa_acme.stdout"
+
+# A check of the certificate authority starts a Java program for each certificate, which takes longer than the 10 seconds of the default.
+- name: Give each health check enough time
+  ansible.builtin.lineinfile:
+    path: /etc/ipahealthcheck/ipahealthcheck.conf
+    regexp: '^timeout='
+    insertafter: '^\[default\]'
+    line: timeout=60
+  become: true
+
+# It checks the services, the certificates and their renewal, the DNS records and the files. It ends with an error when something is
+# wrong, and a service that has just started may need a moment. It skips the rights of the files under the umask of the CIS profile.
+- name: Check the health of the server
+  ansible.builtin.shell: umask 022 && ipa-healthcheck --failures-only --output-type human
+  register: ipa_health
+  until: ipa_health.rc == 0
+  retries: 4
+  delay: 20
+  changed_when: false
+  become: true
+
+- name: Say where the interface and the passwords are
+  ansible.builtin.debug:
+    msg: "https://{{ ipa_fqdn }}/ipa/ui/, user admin, password in {{ ipa_password_dir }}/admin-password on {{ inventory_hostname }}"

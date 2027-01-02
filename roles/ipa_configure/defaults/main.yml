@@ -1,0 +1,22 @@
+---
+# The directory of the homelab: accounts, groups, Kerberos, a certificate authority and the DNS server of its own domain. The domain
+# and the realm are written everywhere in the directory and cannot be changed after the installation.
+ipa_domain: lab.lecrivaindaniel.fr
+ipa_realm: "{{ ipa_domain | upper }}"
+ipa_fqdn: "{{ inventory_hostname }}.{{ ipa_domain }}"
+
+# Its DNS server answers for ipa_domain and for the addresses of the local network, and asks these servers for the rest: the ones of
+# AdGuard. The router does not do, since it does not answer for the root of the DNS, which the installer and DNSSEC need.
+ipa_forwarders:
+  - 1.1.1.1
+  - 8.8.8.8
+ipa_reverse_zone: 1.168.192.in-addr.arpa
+
+# The only addresses that reach the web interface, LDAP, Kerberos and the DNS server.
+ipa_clients: 192.168.1.0/24
+
+# The passwords of admin and of the Directory Manager, generated on the host by the first run. Only root can read them.
+ipa_password_dir: /root/.config/ipa
+
+# The profile of the template for PAM and its features. The installer selects another one, which has none of the CIS settings.
+ipa_authselect_profile: custom/hardening with-faillock with-pwhistory without-nullok
