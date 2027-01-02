@@ -80,7 +80,7 @@ phpipam_search_start_ip: "192.168.1.111"
 phpipam_max_retries: 5
 
 # Proxmox VM provisioning (provision-vm.yml). 9001 is the hardened Rocky 10 template built from
-# kickstart/rocky10-cis.ks.j2; 9000 is the previous template.
+# kickstart/rocky10-cis.ks.j2.
 pve_template_vmid: 9001
 pve_clone_node: pve1
 pve_clone_storage: nvme_data
@@ -129,12 +129,6 @@ openscap_report_retention_days: 400
 openscap_score_target: 90
 openscap_regression_points: 2
 openscap_report_common_failures: 15
-
-# The same API token inventory/proxmox.yml uses, exposed as a normal var. user and token_id must match that file.
-proxmox_token_secret: "{{ lookup('env', 'PROXMOX_TOKEN_SECRET') }}"
-proxmox_api_user: "ansible@pve"
-proxmox_api_token_id: "automation"
-
 
 # Pinned image versions. check-image-updates.yml bumps these in place when a same-major-line
 # update is available; the container itself is left alone, so the next container-updates run

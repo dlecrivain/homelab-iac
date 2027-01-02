@@ -513,4 +513,4 @@ No credentials are stored in this repository. The Proxmox API token is read with
 
 `PHPIPAM_API_USERNAME` and `PHPIPAM_API_PASSWORD` (the credentials for the `ansible` app's `User token` mode, see [Provisioning a new fleet VM](#provisioning-a-new-fleet-vm)) are read through `phpipam_api_username` and `phpipam_api_password`. `phpipam_next_ip` exchanges them for a session token once per run.
 
-`PROXMOX_TOKEN_SECRET` is also exposed as `proxmox_token_secret` in `group_vars/all.yml`; the exporter of Proxmox on the cluster reads the same token from the Secret `pve-exporter-config`, made by hand, with no second token to create or rotate.
+The exporter of Proxmox on the cluster reads the token of `PROXMOX_TOKEN_SECRET` too, from the Secret `pve-exporter-config`, made by hand, with no second token to create or rotate.

@@ -135,7 +135,6 @@
                 # Talos computes the plan and checks that this version can be reached from the one that runs, without changing anything.
                 - name: Ask Talos for the plan
                   ansible.builtin.command: "{{ talosctl_cmd }} -n {{ kubernetes_updates_first_cp }} upgrade-k8s --to {{ kubernetes_version }} --dry-run"
-                  register: kubernetes_updates_plan
                   changed_when: false
 
                 - name: Update the control planes and the kubelets
