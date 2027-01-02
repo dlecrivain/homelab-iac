@@ -4,7 +4,7 @@
 # verification rather than a hand-written qm migrate. Also the way to check a mesh link end to end
 # after cabling or addressing changes.
 #
-#   -e migrate_vm_name=prometheus101 -e migrate_to=pve2
+#   -e migrate_vm_name=gitlab101 -e migrate_to=pve2
 #
 # The VM stays online throughout (--online --with-local-disks), so its disk is copied over the
 # 10G mesh link for that node pair; the report at the end shows which link was used.

@@ -1,5 +1,5 @@
-# Every night Prometheus is asked for a snapshot of its database, which is mirrored into the backup folder of the share. smb101
-# reads that folder and sends it to the cloud storage after that, so a corruption of the database, which NFS makes more likely
+# Every night Prometheus is asked for a snapshot of its database, which is mirrored into the backup folder of the share. nfs101
+# sends that folder to the cloud storage after that, so a corruption of the database, which NFS makes more likely
 # than a local disk does, costs the last night at most.
 apiVersion: batch/v1
 kind: CronJob

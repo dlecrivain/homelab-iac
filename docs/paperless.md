@@ -59,7 +59,6 @@ Handwriting, such as an approval written on a quote, and poor scans are not read
 
 ## Decisions
 
-- It started as a VM, `paperless101`, with Podman Quadlet units. It was moved to the Kubernetes test cluster once its data had been copied and checked, kept powered off for a while as the way back, and then decommissioned with `decommission-vm.yml`.
 - No subfolder of the tree is excluded.
 - The cloud storage is the only place to file documents: Paperless never writes to it and nothing is deleted from Paperless, only tagged.
 - OCR languages: French, and English for the rare documents in that language.

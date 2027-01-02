@@ -9,7 +9,7 @@ IMPROVEMENT_MARGIN = float(sys.argv[3])  # only move a VM if it meaningfully imp
 STORAGE_ID = sys.argv[4]  # the shared storage name VM disks are migrated onto (e.g. nvme_data)
 # VMs this rebalance never moves. They still count towards the load of the node they sit on.
 FIXED_NAMES = sys.argv[5].split(',') if len(sys.argv) > 5 and sys.argv[5] else []
-# Groups of VMs that must not share a node, as JSON: [["semaphore101", "semaphore102"]].
+# Groups of VMs that must not share a node, as JSON: [["web101", "web102"]].
 ANTI_AFFINITY = json.loads(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] else []
 
 PEERS = {}

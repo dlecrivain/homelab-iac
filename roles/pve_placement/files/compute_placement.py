@@ -10,7 +10,7 @@ STORAGE_ID = sys.argv[4]  # the shared storage name VM disks are migrated onto (
 # VMs that cannot be live-migrated, because their storage is not available on the other nodes, are
 # shut down for the maintenance window instead of being given a target node.
 EXCLUDE_NAMES = sys.argv[5].split(',') if len(sys.argv) > 5 and sys.argv[5] else []
-# Groups of VMs that must not share a node, as JSON: [["semaphore101", "semaphore102"]].
+# Groups of VMs that must not share a node, as JSON: [["web101", "web102"]].
 ANTI_AFFINITY = json.loads(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] else []
 
 PEERS = {}
