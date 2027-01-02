@@ -38,7 +38,7 @@ which hold them with room to spare. Nothing is stopped on a schedule any more.
 | Traefik | Receives the HTTPS requests on 192.168.1.128 and sends each to the right service by name | `traefik`, 2 pods |
 | cert-manager, OVH webhook | Obtain and renew Let's Encrypt certificates, proving the name through a DNS record at OVH | `cert-manager` |
 | Argo CD | Compares `k8s/` of this repository with the cluster and corrects the difference | `argocd` |
-| `edge` | Routes of Traefik to the web interfaces of the VMs (Proxmox, Semaphore): a Service without pods points at each VM | `edge` |
+| `edge` | Routes of Traefik to the web interfaces of the VMs (Proxmox, Katello, GitLab, Semaphore): a Service without pods points at each VM | `edge` |
 | metrics-server, kubelet-serving-cert-approver | Consumption of nodes and pods; approves the certificates of the kubelets so that logs and metrics can be fetched securely | `kube-system`, `kubelet-serving-cert-approver` |
 | AdGuard Home | The DNS server and filter of the devices of the LAN, at 192.168.1.114 through a LoadBalancer Service of Cilium; its files are on `nfs101` | `adguard` |
 | Semaphore (`semaphore-bck`) | The second Semaphore, which updates `semaphore103` every week; its database is on `nfs101`, `semaphore103` stays on a VM outside the cluster | `semaphore-bck` |

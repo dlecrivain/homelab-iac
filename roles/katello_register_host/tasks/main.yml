@@ -1,6 +1,6 @@
 ---
-# The lab domain has no DNS server: every fleet VM resolves the Katello server through /etc/hosts, and
-# the registration command, like every later dnf call, uses that name.
+# The DNS leads every name of the domain to Traefik, which is fine for a browser. The client of Katello proves who it is with a
+# certificate, so it has to reach the server itself: each host finds it through /etc/hosts.
 - name: Make the Katello server's name resolvable on this host
   ansible.builtin.lineinfile:
     path: /etc/hosts

@@ -31,3 +31,24 @@ metadata:
 spec:
   rootCAs:
     - configMap: proxmox-ca
+---
+# Katello serves HTTPS with a certificate of its own CA, whose public certificate is in files/katello-ca.pem. It only carries the name of
+# the server, so Traefik checks it against that name. The hosts that install packages do not come this way: see katello_register_host.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: katello-ca
+  namespace: {{ .Values.namespace }}
+data:
+  ca.crt: |
+{{ .Files.Get "files/katello-ca.pem" | indent 4 }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: katello
+  namespace: {{ .Values.namespace }}
+spec:
+  serverName: lpkat101.lecrivaindaniel.fr
+  rootCAs:
+    - configMap: katello-ca
