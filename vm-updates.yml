@@ -2,7 +2,7 @@
 - name: Check and update all VMs except semaphore103/102
   # semaphore103 is excluded: it cannot patch and reboot itself while it runs this, and update-semaphore-peer.yml, run from the
   # Semaphore of the cluster, patches it.
-  hosts: "{{ target_hosts | default('proxmox_all_qemu:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby') }}"
+  hosts: "{{ target_hosts | default('proxmox_all_qemu:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby:!proxmox_pool_desktop') }}"
   gather_facts: true
   serial: 1
   tasks:

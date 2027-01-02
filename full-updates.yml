@@ -10,7 +10,7 @@
 - import_playbook: container-updates.yml
   vars:
     # semaphore103 is patched by the Semaphore of the cluster (update-semaphore-peer.yml, every Wednesday), not by this run.
-    target_hosts: "proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby"
+    target_hosts: "proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby:!proxmox_pool_desktop"
 
 - import_playbook: vm-updates.yml
 - import_playbook: pve-updates.yml

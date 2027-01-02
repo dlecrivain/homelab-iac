@@ -2,7 +2,7 @@
 # Writes the mail settings of the reports (see the send_report role) into a file of the hosts whose host_vars give mail_settings_file,
 # for a service that sends its own mail. Only root can read the file. Run it again after SMTP_PASSWORD changes.
 - name: Give the mail settings to the hosts whose services send mail
-  hosts: "{{ target_hosts | default('proxmox_all_qemu:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby') }}"
+  hosts: "{{ target_hosts | default('proxmox_all_qemu:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby:!proxmox_pool_desktop') }}"
   gather_facts: false
   become: true
   tasks:

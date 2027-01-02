@@ -1,7 +1,7 @@
 ---
 - name: Update Podman containers on Quadlet-managed hosts
   # semaphore103 is excluded: update-semaphore-peer.yml, run from the Semaphore of the cluster, already covers it end to end.
-  hosts: "{{ target_hosts | default('proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby') }}"
+  hosts: "{{ target_hosts | default('proxmox_all_qemu:!lpkat101:!semaphore103:!proxmox_pool_kubernetes:!proxmox_pool_lab:!proxmox_pool_standby:!proxmox_pool_desktop') }}"
   gather_facts: false
   serial: 1
   tasks:
