@@ -1,0 +1,40 @@
+# The Windows desktops (Proxmox pool "desktop") reach Traefik and nothing else of the LAN, and every site is behind its address. Of
+# these sites they get the ones listed here: any other name, a site added later included, answers 403. Traefik knows the desktop by
+# its address, which the Proxmox firewall does not let it change, and which the Service passes on (externalTrafficPolicy in
+# k8s/values/traefik.yaml).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: nobody
+  namespace: traefik
+spec:
+  ipAllowList:
+    sourceRange:
+      - 192.0.2.0/32 # an address of the documentation range, that no client has
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: desktop-blocked
+  namespace: traefik
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      # Above the priority of every other route, which is the length of its rule.
+      priority: 100000
+      match: >-
+        ClientIP(`192.168.1.131`) && !(
+        Host(`immich.lecrivaindaniel.fr`) ||
+        Host(`paperless.lecrivaindaniel.fr`) ||
+        Host(`homeassistant.lecrivaindaniel.fr`) ||
+        Host(`joplin.lecrivaindaniel.fr`) ||
+        Host(`music.lecrivaindaniel.fr`) ||
+        Host(`grafana.lecrivaindaniel.fr`))
+      middlewares:
+        - name: nobody
+      services:
+        - kind: TraefikService
+          name: noop@internal
+  tls: {}

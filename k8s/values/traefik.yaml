@@ -11,6 +11,9 @@ resources:
 service:
   annotations:
     lbipam.cilium.io/ips: 192.168.1.128
+  spec:
+    # Traefik sees the address of each device instead of the one of a node: k8s/ingress/desktop.yaml depends on it.
+    externalTrafficPolicy: Local
 ports:
   web:
     http:
